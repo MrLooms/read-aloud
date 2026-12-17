@@ -1,5 +1,5 @@
-// Read-Aloud, Phase 0: sign in, teacher classes and students, student first password and joining a class.
-// Later phases add the reading screens.
+// Read-Aloud: sign in, teacher classes and students, student first password and joining a class.
+// books.js (Phase 1) adds the teacher's books. Later phases add the reading screens.
 (function () {
   const app = document.getElementById('app');
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -76,8 +76,9 @@
   /* ---------- teacher ---------- */
 
   async function viewTeacher() {
-    let dash;
+    let dash, books = [];
     try { dash = await Net.call('apiTeacherDash'); } catch (e) { return viewLogin(e.message); }
+    try { books = await Net.call('apiTeacherBooks'); } catch (e) { /* the class list still works */ }
     page(top(dash.name, dash.owner ? '<button class="secondary" data-act="accounts">Accounts</button>' : '') +
       '<h1>My classes</h1>' +
       (dash.classes.length ? '<div class="card"><table><thead><tr><th>Class</th><th>Students</th><th>Class code</th><th></th></tr></thead><tbody>' +
@@ -86,6 +87,7 @@
         : '<div class="card"><p>No classes yet. Add your first one below.</p></div>') +
       '<div class="card"><h2>Add a class</h2><form id="addclass"><label for="cname">Class name</label><input id="cname" type="text" maxlength="60" required>' +
       '<div id="msg"></div><p><button type="submit">Add class</button></p></form></div>' +
+      Books.listHtml(books) +
       '<div class="card"><h2>My password</h2><form id="tpw"><label for="cur">Current password</label><input id="cur" type="password" autocomplete="current-password" required>' +
       '<label for="new">New password (8 or more characters)</label><input id="new" type="password" autocomplete="new-password" required>' +
       '<div id="msg2"></div><p><button type="submit">Change password</button></p></form></div>');
@@ -140,12 +142,15 @@
   /* ---------- events ---------- */
 
   const home = () => (Net.role() === 'teacher' ? viewTeacher() : viewStudent());
+  // what books.js (and later screens) borrow from this file
+  window.RA = { esc: esc, $: $, val: val, page: page, top: top, home: home };
 
   app.addEventListener('click', async ev => {
     const b = ev.target.closest('[data-act]');
     if (!b) return;
     const act = b.dataset.act, id = b.dataset.id;
     try {
+      if (window.Books && Books.acts[act]) { await Books.acts[act](b); return; }
       if (act === 'who') { state.who = b.dataset.who; return viewLogin(); }
       if (act === 'signup') { state.signup = true; return viewSignup(); }
       if (act === 'back') { state.signup = false; return viewLogin(); }
@@ -182,6 +187,7 @@
     const btn = ev.target.querySelector('button[type=submit]');
     try {
       await busy(btn, async () => {
+        if (window.Books && Books.forms[f]) return Books.forms[f](ev.target, btn);
         if (f === 'login') {
           await Net.signIn(state.who, val('#user'), val('#pw'));
           return home();
@@ -233,6 +239,8 @@
         }
       });
     } catch (e) {
+      const local = ev.target.querySelector('.msg');
+      if (local) { local.innerHTML = err(e.message || 'Something went wrong.'); return; }
       const box = f === 'change' || f === 'tpw' ? '#msg2' : f === 'delclass' ? '#msg3' : '#msg';
       showError(e, box);
     }

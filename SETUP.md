@@ -74,6 +74,9 @@ node dev/make-portal-key.mjs
 
 Then add `READALOUD_KEY` = the contents of `portal-key.txt` to the portal's Script Properties, and have it call `POST /api/portal/reset-password` with header `X-Portal-Key`. Without `portal-key.txt` the route is off. Never put the key in the Sheet or in git. (The portal's Apps Script needs a small addition for this app, like the ones for Beau Monde! and Skyfray. That is not done yet.)
 
+- **Add a book:** teacher page, "My books", "Add a book". Choose a PDF or text file (or paste text) and pick a passage length. The file is read in your browser. Check the chapters (untick title pages and thank-yous), fix anything wrong with Edit, Split in two, Join with next and New chapter here, then press **Save book**. Scanned books (pictures of pages) cannot be read yet. Try it first with `node dev/make-sample-pdf.mjs sample.pdf` (an invented story).
+- **Fix a saved book:** open it from "My books" to edit a passage, rename a chapter, change the details, or delete the book.
+
 ## Update the server
 
 Copy or pull the new files, then (as administrator):
@@ -98,4 +101,6 @@ The server makes a nightly backup at 3:00 AM into `pb_data\backups` (keeps 14). 
 ## Checks for whoever changes the code
 
 - `node dev/test-accounts.mjs` runs the account rules against a throwaway server (about 40 checks). Run it after every change to `pb_hooks` or `pb_migrations`.
+- `node dev/test-books.mjs` runs the book rules (who may see and change a book, limits, deleting), and `node dev/test-ingest.mjs` checks chapter detection and passage splitting. Neither touches real data.
+- `pb_public/vendor` holds pdf.js (Apache licence) so the PDF reader loads from this server, not an outside site. The files end in `.js` on purpose, so every web server sends them as JavaScript.
 - Never commit `pb_data`, passwords, student lists, `portal-key.txt`, `ai-key.txt` or anything in `books/`.

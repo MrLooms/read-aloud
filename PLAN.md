@@ -133,8 +133,8 @@ PocketBase collections:
 **Phase 0: Foundation** (BUILT on the laptop and tested locally. Not yet installed on the server, tunnel and real-Chromebook test still to do. See `SETUP.md`.)
 Project skeleton copied from the Skyfray layout. PocketBase, teacher signup, teacher-created student accounts, class and join code, tunnel hostname, test on a real school Chromebook (filter, SSE).
 
-**Phase 1: Text ingest**
-PDF upload in browser, extraction, chapter detection, passage splitter, review/edit screen.
+**Phase 1: Text ingest** (BUILT and tested locally; deploy with `dev\update-server.ps1`, then try a real book)
+PDF or text upload in the browser (pdf.js self-hosted in `pb_public/vendor`), repeated page headers and page numbers removed, hyphenated line ends joined, chapters found ("Chapter N", number words, bare numbers, prologue/epilogue, Part dividers skipped, contents lines ignored, front/back matter unticked), passage splitter (short/medium/long, cut at paragraph or sentence ends), review screen (edit, split, join, new chapter, delete, include/exclude), saved books (edit passage, rename chapter, details, delete). Teacher-only routes; students get nothing yet. Not done: scanned-PDF OCR (stretch, later), .docx.
 
 **Phase 2: Live read (MVP centerpiece)**
 Teacher console, synced highlight and scroll, WPM control, passage release and gating, projector view, accessibility settings.

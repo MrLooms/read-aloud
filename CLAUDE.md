@@ -5,11 +5,12 @@ A classroom read-aloud novel study app: the teacher reads (live, recorded, or TT
 - **The plan is `PLAN.md`.** Read it before starting a phase. Update it when a decision changes.
 - Page: `pb_public/` (plain JS, no build step). Server rules: `pb_hooks/` (`ra_lib.js` holds the functions the page can call). Database: `pb_migrations/`.
 - Running, installing and updating: `SETUP.md`. Try it locally: `node dev/demo-server.mjs`.
-- Tests: `node dev/test-accounts.mjs`. Add a `dev/test-*.mjs` for each new phase, built on `dev/test-lib.mjs`.
+- Tests: `node dev/test-accounts.mjs`, `test-books.mjs`, `test-ingest.mjs`. Add a `dev/test-*.mjs` for each new phase, built on `dev/test-lib.mjs`.
 
 ## Rules that must not break
 
 - Every collection is locked (all API rules null). The browser only signs in directly; everything else goes through `POST /api/ra/{name}` and `ra_lib.js`, which checks who is asking.
+- Book text is only ever read by teacher routes (`apiTeacher*`). PDF reading and chapter/passage splitting happen in the teacher's browser (`pb_public/ingest.js`, `books.js`); the server only checks and stores what the teacher saves.
 - **Copyright:** students only ever receive the currently released passage (text and audio). Never add a route that returns a whole book to a student.
 - **Privacy:** students have usernames only, no emails. No student data goes to AI or any outside service. AI sees only the book text the teacher uploads. Drawings and photos auto-delete.
 - PocketBase hooks cannot see top-level variables: load libraries with `require` inside the handler.

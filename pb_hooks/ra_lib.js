@@ -1,11 +1,17 @@
 // Read-Aloud server rules. The server decides who may see and change what.
-// Phase 0: accounts only (teachers, classes, students, invites). Later phases add their functions to API below.
+// Phase 0: accounts (teachers, classes, students, invites). Phase 1: books, chapters and passages (teacher only).
+// Later phases add their functions to API below.
 // (PocketBase hooks cannot see top-level variables, so this file is loaded inside each handler with require.)
 
 const MAX_CLASSES = 20;
 const MAX_STUDENTS = 45;
 const INVITE_DAYS = 14;
 const MAX_INVITES = 50;
+const MAX_BOOKS = 30;
+const MAX_CHAPTERS = 300;
+const MAX_PASSAGES = 3000;
+const MAX_PASSAGE_CHARS = 8000;
+const MAX_BOOK_WORDS = 400000;
 const INVITE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   // no letters and numbers that look alike
 // Small letters and numbers, leaving out ones that look alike on a printed card (0 and o, 1, l and i).
 const PASSWORD_LETTERS = 'abcdefghjkmnpqrstuvwxyz';
@@ -228,6 +234,44 @@ function removeTeacher(db, record) {
   db.delete(record);
 }
 
+/* ---------- books ---------- */
+
+// A book that belongs to the signed-in teacher. Anything else looks like it does not exist.
+function ownBook(ctx, id) {
+  const teacher = requireTeacher(ctx);
+  const book = find(ctx.db, 'books', 'id = {:id} && teacher = {:t}', { id: text(id), t: teacher.id });
+  if (!book) fail('No such book.', 404);
+  return book;
+}
+
+// Paragraphs are separated by a blank line. Everything else about spacing is flattened.
+function cleanPassageText(value) {
+  return raw(value).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '')
+    .split(/\n[ \t]*\n/).map(p => p.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n\n');
+}
+const countWords = t => (t ? t.split(/\s+/).filter(Boolean).length : 0);
+
+function bookMeta(meta) {
+  const m = meta && typeof meta === 'object' ? meta : {};
+  const title = text(m.title).replace(/\s+/g, ' ');
+  if (!title || title.length > 120) fail('Please type the book title (up to 120 letters).');
+  const author = text(m.author).replace(/\s+/g, ' ');
+  const sourceNote = text(m.sourceNote).replace(/\s+/g, ' ');
+  if (author.length > 100) fail('That author name is too long.');
+  if (sourceNote.length > 200) fail('That source note is too long.');
+  return { title: title, author: author, sourceNote: sourceNote };
+}
+
+function bookRow(db, b) {
+  const passages = list(db, 'passages', 'book = {:b}', { b: b.id });
+  return {
+    id: b.id, title: b.getString('title'), author: b.getString('author'), sourceNote: b.getString('sourceNote'),
+    chapters: list(db, 'chapters', 'book = {:b}', { b: b.id }).length,
+    passages: passages.length,
+    words: passages.reduce((sum, p) => sum + p.getInt('wordCount'), 0),
+  };
+}
+
 /* ---------- the functions the page can call ---------- */
 
 const API = {
@@ -331,6 +375,102 @@ const API = {
     return true;
   },
 
+  /* ----- books (teacher only: students get released passages in a later phase, never a whole book) ----- */
+
+  apiTeacherBooks: (ctx) => {
+    const teacher = requireTeacher(ctx);
+    return list(ctx.db, 'books', 'teacher = {:t}', { t: teacher.id }, 'title').map(b => bookRow(ctx.db, b));
+  },
+
+  // meta: { title, author, sourceNote }.  chapters: [{ title, passages: [text, ...] }]. Empty passages and chapters are dropped.
+  apiTeacherSaveBook: (ctx, meta, chapters) => {
+    const teacher = requireTeacher(ctx);
+    const info = bookMeta(meta);
+    if (!Array.isArray(chapters) || !chapters.length) fail('There is nothing to save yet.');
+    if (list(ctx.db, 'books', 'teacher = {:t}', { t: teacher.id }).length >= MAX_BOOKS) fail('That is the most books one teacher can keep. Delete one you no longer need first.');
+    if (chapters.length > MAX_CHAPTERS) fail('That is too many chapters (the most is ' + MAX_CHAPTERS + ').');
+    const cleaned = [];
+    let total = 0, words = 0;
+    chapters.forEach(c => {
+      const pieces = (c && Array.isArray(c.passages) ? c.passages : []).map(cleanPassageText).filter(Boolean);
+      if (!pieces.length) return;
+      pieces.forEach(p => {
+        if (p.length > MAX_PASSAGE_CHARS) fail('One passage is too long (' + p.length + ' letters). Split it into shorter passages.');
+        words += countWords(p);
+      });
+      total += pieces.length;
+      cleaned.push({ title: text(c.title).replace(/\s+/g, ' ').slice(0, 120), passages: pieces });
+    });
+    if (!cleaned.length) fail('There is no text to save.');
+    if (total > MAX_PASSAGES) fail('That is too many passages (the most is ' + MAX_PASSAGES + '). Choose longer passages.');
+    if (words > MAX_BOOK_WORDS) fail('That book is longer than the ' + MAX_BOOK_WORDS + ' word limit.');
+    const book = create(ctx.db, 'books', { teacher: teacher.id, title: info.title, author: info.author, sourceNote: info.sourceNote });
+    let ord = 0;
+    cleaned.forEach((c, i) => {
+      const chapter = create(ctx.db, 'chapters', { book: book.id, ord: i + 1, title: c.title || 'Chapter ' + (i + 1) });
+      c.passages.forEach(p => {
+        ord++;
+        create(ctx.db, 'passages', { chapter: chapter.id, book: book.id, ord: ord, text: p, wordCount: countWords(p) });
+      });
+    });
+    return bookRow(ctx.db, book);
+  },
+
+  apiTeacherBook: (ctx, bookId) => {
+    const book = ownBook(ctx, bookId);
+    const byChapter = {};
+    list(ctx.db, 'passages', 'book = {:b}', { b: book.id }, 'ord').forEach(p => {
+      (byChapter[p.getString('chapter')] = byChapter[p.getString('chapter')] || []).push({ id: p.id, ord: p.getInt('ord'), words: p.getInt('wordCount'), text: p.getString('text') });
+    });
+    return {
+      book: bookRow(ctx.db, book),
+      chapters: list(ctx.db, 'chapters', 'book = {:b}', { b: book.id }, 'ord').map(c => ({ id: c.id, ord: c.getInt('ord'), title: c.getString('title'), passages: byChapter[c.id] || [] })),
+    };
+  },
+
+  apiTeacherUpdateBook: (ctx, bookId, meta) => {
+    const book = ownBook(ctx, bookId);
+    const info = bookMeta(meta);
+    book.set('title', info.title);
+    book.set('author', info.author);
+    book.set('sourceNote', info.sourceNote);
+    ctx.db.save(book);
+    return bookRow(ctx.db, book);
+  },
+
+  apiTeacherRenameChapter: (ctx, chapterId, title) => {
+    const teacher = requireTeacher(ctx);
+    const chapter = find(ctx.db, 'chapters', 'id = {:id} && book.teacher = {:t}', { id: text(chapterId), t: teacher.id });
+    if (!chapter) fail('No such chapter.', 404);
+    const clean = text(title).replace(/\s+/g, ' ');
+    if (!clean || clean.length > 120) fail('Please type a chapter title (up to 120 letters).');
+    chapter.set('title', clean);
+    ctx.db.save(chapter);
+    return true;
+  },
+
+  apiTeacherUpdatePassage: (ctx, passageId, newText) => {
+    const teacher = requireTeacher(ctx);
+    const passage = find(ctx.db, 'passages', 'id = {:id} && book.teacher = {:t}', { id: text(passageId), t: teacher.id });
+    if (!passage) fail('No such passage.', 404);
+    const clean = cleanPassageText(newText);
+    if (!clean) fail('A passage cannot be empty.');
+    if (clean.length > MAX_PASSAGE_CHARS) fail('That passage is too long. Split it into two passages instead.');
+    passage.set('text', clean);
+    passage.set('wordCount', countWords(clean));
+    ctx.db.save(passage);
+    return { words: countWords(clean), text: clean };
+  },
+
+  apiTeacherDeleteBook: (ctx, bookId, confirmTitle) => {
+    const book = ownBook(ctx, bookId);
+    if (text(confirmTitle) !== book.getString('title')) fail('Type the book title exactly to delete it.');
+    list(ctx.db, 'passages', 'book = {:b}', { b: book.id }).forEach(r => ctx.db.delete(r));
+    list(ctx.db, 'chapters', 'book = {:b}', { b: book.id }).forEach(r => ctx.db.delete(r));
+    ctx.db.delete(book);
+    return true;
+  },
+
   /* ----- owner ----- */
 
   apiOwnerAccounts: (ctx) => accounts(ctx),
@@ -398,7 +538,7 @@ const API = {
 };
 
 // Functions that only read, so they skip the all-at-once database step.
-const READ_ONLY = ['apiMe', 'apiTeacherDash', 'apiTeacherRoster', 'apiOwnerAccounts'];
+const READ_ONLY = ['apiMe', 'apiTeacherDash', 'apiTeacherRoster', 'apiOwnerAccounts', 'apiTeacherBooks', 'apiTeacherBook'];
 
 function reply(e, name, err) {
   if (err && err.userStatus) return e.json(err.userStatus, { message: err.message });

@@ -1,0 +1,292 @@
+// Read-Aloud, Phase 1: adding a book (PDF or text), checking its chapters and passages, and looking after saved books.
+// The file is read inside this browser. Nothing is sent to the server until the teacher presses Save.
+// app.js gives this file its helpers (window.RA) and calls Books.acts / Books.forms for the buttons and forms below.
+(function () {
+  const ui = () => window.RA;
+  const num = n => Number(n || 0).toLocaleString();
+  const MAX_FILE_MB = 80;
+  const MIN_WORDS = 100;
+  const LENGTHS = [['150', 'Short (about 150 words)'], ['300', 'Medium (about 300 words)'], ['500', 'Long (about 500 words)']];
+
+  let draft = null;                                   // the book being checked, before it is saved
+  let saved = { id: '', editing: '' };                // the saved book on screen, and the passage being edited
+
+  const clean = text => String(text || '').replace(/\r\n?/g, '\n').split(/\n[ \t]*\n/).map(p => p.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n\n');
+  const paragraphs = text => text.split('\n\n').map(p => '<p>' + ui().esc(p) + '</p>').join('');
+  const preview = text => ui().esc(text.length > 150 ? text.slice(0, 150).replace(/\s+\S*$/, '') + '…' : text);
+  const keepScroll = async fn => { const y = window.scrollY; await fn(); window.scrollTo(0, y); };
+
+  /* ---------- the list on the teacher's home page ---------- */
+
+  function listHtml(books) {
+    const { esc } = ui();
+    return '<h2>My books</h2><div class="card">' +
+      (books.length ? '<table><thead><tr><th>Book</th><th>Chapters</th><th>Passages</th><th>Words</th><th></th></tr></thead><tbody>' +
+        books.map(b => '<tr><td><strong>' + esc(b.title) + '</strong>' + (b.author ? '<br><span class="muted">' + esc(b.author) + '</span>' : '') + '</td><td>' + b.chapters + '</td><td>' + b.passages + '</td><td>' + num(b.words) +
+          '</td><td><button data-act="openbook" data-id="' + b.id + '">Open</button></td></tr>').join('') + '</tbody></table>'
+        : '<p>No books yet.</p>') +
+      '<p><button data-act="addbook">Add a book</button></p>' +
+      '<p class="muted">Only add books you have the right to use in class. Students only ever receive the passage you release, never the whole book.</p></div>';
+  }
+
+  /* ---------- adding a book ---------- */
+
+  function viewImport(message) {
+    const { page, top, esc } = ui();
+    page(top('', '<button class="secondary" data-act="home">Back</button>') + '<h1>Add a book</h1>' +
+      '<p class="muted">Choose a PDF or text file, or paste the text. It is read here in your browser. Nothing is saved until you check the chapters and press Save.</p>' +
+      '<form id="bookfile" class="card">' +
+      '<label for="bfile">PDF or text file</label><input id="bfile" type="file" accept=".pdf,.txt,application/pdf,text/plain">' +
+      '<label for="btext">Or paste the text</label><textarea id="btext" placeholder="Paste the text of the book here"></textarea>' +
+      '<label for="btitle">Title</label><input id="btitle" type="text" maxlength="120">' +
+      '<label for="bauthor">Author (optional)</label><input id="bauthor" type="text" maxlength="100">' +
+      '<label for="bsource">Where it came from (optional, for your own notes)</label><input id="bsource" type="text" maxlength="200">' +
+      '<label for="blen">How long should each passage be?</label><select id="blen">' + LENGTHS.map(l => '<option value="' + l[0] + '"' + (l[0] === '300' ? ' selected' : '') + '>' + l[1] + '</option>').join('') + '</select>' +
+      '<div class="msg">' + (message ? '<div class="error" role="alert">' + esc(message) + '</div>' : '') + '</div>' +
+      '<p id="progress" class="muted" aria-live="polite"></p>' +
+      '<p><button type="submit">Read the book</button></p></form>' +
+      '<div class="notice">Scanned books (pictures of pages) have no text to read yet. Use a PDF you can select text in, or a text file. Reading scans is planned for later.</div>');
+  }
+
+  async function readPdf(file) {
+    const progress = text => { const box = document.getElementById('progress'); if (box) box.textContent = text; };
+    let pdfjs;
+    try { pdfjs = await import('/vendor/pdf.min.js'); } catch (e) { throw new Error('The PDF reader could not load. Check the internet connection and try again.'); }
+    pdfjs.GlobalWorkerOptions.workerSrc = '/vendor/pdf.worker.min.js';
+    let doc;
+    try {
+      doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+    } catch (e) {
+      if (e && e.name === 'PasswordException') throw new Error('This PDF is locked with a password, so it cannot be read.');
+      throw new Error('That file could not be read as a PDF.');
+    }
+    const pages = [];
+    for (let n = 1; n <= doc.numPages; n++) {
+      progress('Reading page ' + n + ' of ' + doc.numPages + '…');
+      const content = await (await doc.getPage(n)).getTextContent();
+      pages.push({ lines: Ingest.linesFromItems(content.items) });
+    }
+    try { doc.destroy(); } catch (e) { /* done anyway */ }
+    progress('Finding chapters…');
+    return Ingest.paragraphsFromPages(Ingest.stripRunning(pages));
+  }
+
+  async function readBook(form) {
+    const { $, val } = ui();
+    const file = $('#bfile').files[0];
+    const pasted = val('#btext');
+    if (!file && Ingest.words(pasted) < MIN_WORDS) throw new Error('Choose a PDF or text file, or paste the text of the book.');
+    let paras, name = '';
+    if (file) {
+      if (file.size > MAX_FILE_MB * 1024 * 1024) throw new Error('That file is bigger than ' + MAX_FILE_MB + ' MB.');
+      name = file.name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim();
+      paras = /\.pdf$/i.test(file.name) || file.type === 'application/pdf' ? await readPdf(file) : Ingest.paragraphsFromText(await file.text());
+    } else {
+      paras = Ingest.paragraphsFromText(pasted);
+    }
+    const total = paras.reduce((n, p) => n + Ingest.words(p.t), 0);
+    if (total < MIN_WORDS) throw new Error('Almost no text could be read from that file. If it is a scanned book (pictures of pages), it cannot be read yet.');
+    const target = Number(val('#blen')) || 300;
+    draft = { meta: { title: val('#btitle').trim() || name, author: val('#bauthor').trim(), sourceNote: val('#bsource').trim() }, target: target, paras: paras, editing: null };
+    Object.assign(draft, Ingest.buildDraft(paras, target));
+    viewReview();
+  }
+
+  /* ---------- checking the chapters and passages ---------- */
+
+  function stats() {
+    const used = draft.chapters.filter(c => c.include);
+    let passages = 0, words = 0;
+    used.forEach(c => c.passages.forEach(p => { passages++; words += Ingest.words(p); }));
+    return { chapters: used.length, passages: passages, words: words };
+  }
+
+  function viewReview(message) {
+    const { page, top, esc } = ui();
+    const s = stats();
+    const editing = draft.editing;
+    page(top('', '<button class="secondary" data-act="cancelbook">Cancel</button>') + '<h1>Check the book</h1>' +
+      '<p class="muted">Look over the chapters and passages. Change anything that is wrong, then press Save at the bottom.</p>' +
+      '<div class="card"><label for="mtitle">Title</label><input id="mtitle" type="text" maxlength="120" data-field="title" value="' + esc(draft.meta.title) + '">' +
+      '<label for="mauthor">Author</label><input id="mauthor" type="text" maxlength="100" data-field="author" value="' + esc(draft.meta.author) + '">' +
+      '<label for="msource">Where it came from</label><input id="msource" type="text" maxlength="200" data-field="sourceNote" value="' + esc(draft.meta.sourceNote) + '">' +
+      '<label for="mlen">Passage length</label><div class="row"><select id="mlen" style="width:auto">' + LENGTHS.map(l => '<option value="' + l[0] + '"' + (Number(l[0]) === draft.target ? ' selected' : '') + '>' + l[1] + '</option>').join('') + '</select>' +
+      '<button class="secondary" data-act="resplit">Split again</button></div>' +
+      '<p class="muted">Split again starts the passages over from the original text, so it throws away your changes below.</p></div>' +
+      (draft.found ? '' : '<div class="notice"><strong>No chapter headings were found,</strong> so the whole book is one chapter. Use "New chapter here" on a passage to start a chapter where you want one.</div>') +
+      '<div class="notice"><strong>' + s.chapters + ' chapters, ' + s.passages + ' passages, ' + num(s.words) + ' words</strong> will be saved. Unticked chapters (title pages, contents, thanks) are left out.</div>' +
+      (message ? '<div class="error" role="alert">' + esc(message) + '</div>' : '') +
+      draft.chapters.map((c, ci) => {
+        const words = c.passages.reduce((n, p) => n + Ingest.words(p), 0);
+        return '<div class="card' + (c.include ? '' : ' off') + '"><div class="row space"><label class="check"><input type="checkbox" data-cinc="' + ci + '"' + (c.include ? ' checked' : '') + '> Include</label>' +
+          '<span class="muted">' + c.passages.length + ' passages, ' + num(words) + ' words</span></div>' +
+          '<label for="ct' + ci + '">Chapter title</label><input id="ct' + ci + '" type="text" maxlength="120" data-ctitle="' + ci + '" value="' + esc(c.title) + '">' +
+          (ci > 0 ? '<p><button class="secondary small" data-act="joinchapter" data-c="' + ci + '">Join with the chapter above</button></p>' : '') +
+          c.passages.map((p, pi) => passageHtml(ci, pi, p, editing && editing.c === ci && editing.p === pi)).join('') + '</div>';
+      }).join('') +
+      '<form id="booksave" class="card"><div class="msg"></div><p><button type="submit">Save book</button> <button type="button" class="secondary" data-act="cancelbook">Cancel</button></p></form>');
+  }
+
+  function passageHtml(ci, pi, text, isEditing) {
+    const { esc } = ui();
+    const where = 'data-c="' + ci + '" data-p="' + pi + '"';
+    const head = '<div class="row space"><strong>Passage ' + (pi + 1) + '</strong><span class="muted">' + Ingest.words(text) + ' words</span></div>';
+    if (isEditing) {
+      return '<div class="passage">' + head + '<label for="bedit">Edit the text (a blank line starts a new paragraph)</label><textarea id="bedit" style="min-height:220px">' + esc(text) + '</textarea>' +
+        '<p class="row"><button data-act="bsaveedit" ' + where + '>Keep changes</button><button class="secondary" data-act="bcanceledit">Cancel</button></p></div>';
+    }
+    return '<div class="passage">' + head + '<details><summary>' + preview(text) + '</summary>' + paragraphs(text) + '</details>' +
+      '<div class="row"><button class="secondary small" data-act="bedit" ' + where + '>Edit</button>' +
+      '<button class="secondary small" data-act="bsplit" ' + where + '>Split in two</button>' +
+      '<button class="secondary small" data-act="bjoin" ' + where + '>Join with next</button>' +
+      (pi > 0 ? '<button class="secondary small" data-act="bnewchapter" ' + where + '>New chapter here</button>' : '') +
+      '<button class="danger small" data-act="bdelete" ' + where + '>Delete</button></div></div>';
+  }
+
+  const at = b => ({ c: Number(b.dataset.c), p: Number(b.dataset.p) });
+
+  async function saveDraft() {
+    const chapters = draft.chapters.filter(c => c.include && c.passages.length).map(c => ({ title: c.title, passages: c.passages }));
+    if (!chapters.length) throw new Error('There is nothing to save. Tick at least one chapter.');
+    const book = await Net.call('apiTeacherSaveBook', draft.meta, chapters);
+    draft = null;
+    return viewBook(book.id, 'Saved. "' + book.title + '" has ' + book.chapters + ' chapters and ' + book.passages + ' passages.');
+  }
+
+  /* ---------- a saved book ---------- */
+
+  async function viewBook(id, notice) {
+    const { page, top, esc } = ui();
+    let data;
+    try { data = await Net.call('apiTeacherBook', id); } catch (e) { return ui().home(); }
+    const b = data.book;
+    saved.id = id;
+    page(top('', '<button class="secondary" data-act="home">All classes and books</button>') + '<h1>' + esc(b.title) + '</h1>' +
+      '<p class="muted">' + (b.author ? esc(b.author) + ' · ' : '') + b.chapters + ' chapters, ' + b.passages + ' passages, ' + num(b.words) + ' words</p>' +
+      (notice ? '<div class="notice">' + esc(notice) + '</div>' : '') +
+      '<div class="notice">Only you can see this text. Students will only ever receive the passage you release to the class.</div>' +
+      data.chapters.map(c => '<div class="card"><div class="row space"><h2 style="margin:0">' + esc(c.title) + '</h2><button class="secondary small" data-act="brenamechapter" data-id="' + c.id + '" data-title="' + esc(c.title) + '">Rename</button></div>' +
+        c.passages.map(p => {
+          if (saved.editing === p.id) {
+            return '<form class="passage" id="pedit" data-id="' + p.id + '"><label for="pedittext">Edit passage ' + p.ord + ' (a blank line starts a new paragraph)</label><textarea id="pedittext" style="min-height:220px">' + esc(p.text) + '</textarea>' +
+              '<div class="msg"></div><p class="row"><button type="submit">Save changes</button><button type="button" class="secondary" data-act="pcancel">Cancel</button></p></form>';
+          }
+          return '<div class="passage"><div class="row space"><strong>Passage ' + p.ord + '</strong><span class="muted">' + p.words + ' words</span></div>' +
+            '<details><summary>' + preview(p.text) + '</summary>' + paragraphs(p.text) + '</details>' +
+            '<p><button class="secondary small" data-act="pedit" data-id="' + p.id + '">Edit text</button></p></div>';
+        }).join('') + '</div>').join('') +
+      '<form id="bookinfo" class="card"><h2>Book details</h2><label for="itl">Title</label><input id="itl" type="text" maxlength="120" value="' + esc(b.title) + '" required>' +
+      '<label for="iau">Author</label><input id="iau" type="text" maxlength="100" value="' + esc(b.author) + '">' +
+      '<label for="iso">Where it came from</label><input id="iso" type="text" maxlength="200" value="' + esc(b.sourceNote) + '"><div class="msg"></div><p><button type="submit">Save details</button></p></form>' +
+      '<form id="bookdel" class="card"><h2>Delete this book</h2><p class="muted">Deletes the text of the whole book from the server. This cannot be undone.</p>' +
+      '<label for="idel">Type the book title to confirm</label><input id="idel" type="text" autocomplete="off"><div class="msg"></div><p><button class="danger" type="submit">Delete book</button></p></form>');
+  }
+
+  /* ---------- buttons and forms (app.js calls these) ---------- */
+
+  const acts = {
+    addbook: () => viewImport(),
+    openbook: b => { saved.editing = ''; return viewBook(b.dataset.id); },
+    cancelbook: () => { if (draft && !confirm('Leave without saving this book?')) return; draft = null; return ui().home(); },
+    resplit: () => {
+      if (!confirm('Split the text again? Your changes to chapters and passages are lost.')) return;
+      draft.target = Number(ui().val('#mlen')) || 300;
+      draft.editing = null;
+      Object.assign(draft, Ingest.buildDraft(draft.paras, draft.target));
+      return keepScroll(() => viewReview());
+    },
+    joinchapter: b => {
+      const c = Number(b.dataset.c);
+      const [gone] = draft.chapters.splice(c, 1);
+      draft.chapters[c - 1].passages = draft.chapters[c - 1].passages.concat(gone.passages);
+      draft.editing = null;
+      return keepScroll(() => viewReview());
+    },
+    bedit: b => { draft.editing = at(b); return keepScroll(() => viewReview()); },
+    bcanceledit: () => { draft.editing = null; return keepScroll(() => viewReview()); },
+    bsaveedit: b => {
+      const { c, p } = at(b);
+      const text = clean(ui().val('#bedit'));
+      if (!text) return alert('A passage cannot be empty. Use Delete to remove it.');
+      draft.chapters[c].passages[p] = text;
+      draft.editing = null;
+      return keepScroll(() => viewReview());
+    },
+    bsplit: b => {
+      const { c, p } = at(b);
+      const parts = Ingest.splitInHalf(draft.chapters[c].passages[p]);
+      if (!parts) return alert('That passage is only one sentence, so it cannot be split.');
+      draft.chapters[c].passages.splice(p, 1, parts[0], parts[1]);
+      draft.editing = null;
+      return keepScroll(() => viewReview());
+    },
+    bjoin: b => {
+      const { c, p } = at(b);
+      const list = draft.chapters[c].passages;
+      if (p + 1 >= list.length) return alert('This is the last passage in the chapter. Use "Join with the chapter above" on the next chapter instead.');
+      list.splice(p, 2, list[p] + '\n\n' + list[p + 1]);
+      draft.editing = null;
+      return keepScroll(() => viewReview());
+    },
+    bnewchapter: b => {
+      const { c, p } = at(b);
+      const chapter = draft.chapters[c];
+      const rest = chapter.passages.splice(p);
+      draft.chapters.splice(c + 1, 0, { title: 'New chapter', include: true, passages: rest });
+      draft.editing = null;
+      return keepScroll(() => viewReview());
+    },
+    bdelete: b => {
+      const { c, p } = at(b);
+      if (!confirm('Delete this passage? Its text is removed from the book.')) return;
+      draft.chapters[c].passages.splice(p, 1);
+      if (!draft.chapters[c].passages.length) draft.chapters.splice(c, 1);
+      draft.editing = null;
+      return keepScroll(() => viewReview());
+    },
+    pedit: b => { saved.editing = b.dataset.id; return keepScroll(() => viewBook(saved.id)); },
+    pcancel: () => { saved.editing = ''; return keepScroll(() => viewBook(saved.id)); },
+    brenamechapter: async b => {
+      const title = prompt('Chapter title:', b.dataset.title);
+      if (title == null) return;
+      await Net.call('apiTeacherRenameChapter', b.dataset.id, title);
+      return keepScroll(() => viewBook(saved.id));
+    },
+  };
+
+  const forms = {
+    bookfile: form => readBook(form),
+    booksave: () => saveDraft(),
+    bookinfo: async () => {
+      const { val } = ui();
+      await Net.call('apiTeacherUpdateBook', saved.id, { title: val('#itl'), author: val('#iau'), sourceNote: val('#iso') });
+      return viewBook(saved.id, 'Details saved.');
+    },
+    pedit: async form => {
+      await Net.call('apiTeacherUpdatePassage', form.dataset.id, ui().val('#pedittext'));
+      saved.editing = '';
+      return keepScroll(() => viewBook(saved.id));
+    },
+    bookdel: async () => {
+      await Net.call('apiTeacherDeleteBook', saved.id, ui().val('#idel'));
+      saved = { id: '', editing: '' };
+      return ui().home();
+    },
+  };
+
+  // Typing in the review boxes is kept in the draft without redrawing the page.
+  document.addEventListener('input', ev => {
+    const t = ev.target;
+    if (!draft || !t.dataset) return;
+    if (t.dataset.field) draft.meta[t.dataset.field] = t.value;
+    else if (t.dataset.ctitle !== undefined) draft.chapters[Number(t.dataset.ctitle)].title = t.value;
+  });
+  document.addEventListener('change', ev => {
+    const t = ev.target;
+    if (!draft || !t.dataset || t.dataset.cinc === undefined) return;
+    draft.chapters[Number(t.dataset.cinc)].include = t.checked;
+    keepScroll(() => viewReview());
+  });
+
+  window.Books = { acts: acts, forms: forms, listHtml: listHtml };
+})();

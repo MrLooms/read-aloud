@@ -23,3 +23,7 @@ books/
 
 # the deploy zip
 *.zip
+
+# book files: never commit
+*.pdf
+*.epub
