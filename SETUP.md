@@ -1,0 +1,94 @@
+# Read-Aloud: setup and use
+
+Self-hosted **PocketBase** app with a plain HTML, CSS and JavaScript page, built the same way as Skyfray and Beau Monde!.
+**Status: Phase 0 (accounts) only.** Teachers and students can sign in; the reading screens come in later phases (see `PLAN.md`).
+
+| Thing | Value |
+|---|---|
+| Local port (server computer only) | `8094` (8090 to 8092 and 8787 are used by other apps; 8093 is reserved for the audio service) |
+| Public address | `https://read.learningwithloomer.ca` (Cloudflare Tunnel to `http://127.0.0.1:8094`) |
+| Windows task | `ReadAloudServer` (starts with the computer) |
+| Data | `pb_data\` (never commit, never share: holds student names and logins) |
+
+## Try it on this computer (throwaway data)
+
+```powershell
+node dev/demo-server.mjs
+```
+
+Open `http://127.0.0.1:8198/`. Teacher: `teacher@demo.example` / `demo-teacher-pass`. Student logins are printed in the window. Ctrl+C erases everything.
+
+## Install on the server computer (once)
+
+Do it outside class time. Before installing anything on this server, follow the health checks in `C:\shattered-sky-server\voice\README.md` (memory test, a fresh backup).
+
+1. Copy this folder to the server (for example `C:\read-aloud`). `pocketbase.exe` must be in it.
+2. Make the first admin login (this is the PocketBase admin, not a teacher):
+
+   ```powershell
+   .\pocketbase.exe superuser upsert YOU@EXAMPLE.COM A-LONG-PASSWORD
+   ```
+
+   Save the email on line 1 and the password on line 2 of `dev\server-admin.txt`. It is never committed.
+3. In PowerShell **as administrator**, in this folder:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File dev\install-server.ps1 -BackupFolder "E:\ReadAloudBackups"
+   ```
+
+   This starts Read-Aloud with the computer on port 8094. It does not touch any other app.
+4. Add the hostname to the Cloudflare Tunnel: `read.learningwithloomer.ca` to `http://127.0.0.1:8094`.
+5. Apply the server settings (nightly backups, rate limits, no visitor addresses in logs):
+
+   ```powershell
+   node dev/server-setup.mjs https://read.learningwithloomer.ca
+   ```
+
+6. **Make the first teacher account (the owner).** Open `http://127.0.0.1:8094/_/` on the server, sign in with the admin login, open the `teachers` collection, and add a record: your name, email and password. The first teacher is automatically the owner.
+7. Sign in at `https://read.learningwithloomer.ca` (Teacher tab). Open **Accounts** to make invite codes for other teachers. Each code works once and runs out in 14 days.
+
+## Day to day
+
+- **Add a class:** teacher page, "Add a class". Each class gets a 6-letter class code.
+- **Add students:** open the class, type one name per line. Only the first name and last initial are kept. Each student gets a username (initials and 4 digits, like `aw4821`) and a **one-time password**. They are shown **once**: print the cards or copy them. The student must choose their own password at first sign in.
+- **Forgot password:** open the class, "New password" next to the student.
+- **Remove a student:** keeps their account but takes them out of the class. They can be put back or deleted for good.
+- **Class code:** students already in one of your classes can join another of your classes with its code. "Lock joining" turns that off.
+
+## Student login portal (optional)
+
+The Google Sheet portal in `C:\accounts` lists each student's logins per app. Add rows with App = `Read-Aloud` and the Login URL `https://read.learningwithloomer.ca`.
+
+To let the portal reset passwords (only for the **owner's** students):
+
+```powershell
+node dev/make-portal-key.mjs
+```
+
+Then add `READALOUD_KEY` = the contents of `portal-key.txt` to the portal's Script Properties, and have it call `POST /api/portal/reset-password` with header `X-Portal-Key`. Without `portal-key.txt` the route is off. Never put the key in the Sheet or in git. (The portal's Apps Script needs a small addition for this app, like the ones for Beau Monde! and Skyfray. That is not done yet.)
+
+## Update the server
+
+Copy or pull the new files, then (as administrator):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File dev\update-server.ps1
+```
+
+It makes a backup first, restarts only Read-Aloud, and checks it came back.
+
+## Backups
+
+The server makes a nightly backup at 3:00 AM into `pb_data\backups` (keeps 14). `install-server.ps1 -BackupFolder` also copies the newest one to another drive at 4:30 AM. Backups hold student data: keep them on a school drive.
+
+## If something goes wrong
+
+- **Page will not load:** on the server, `Invoke-WebRequest http://127.0.0.1:8094/api/health`. If that fails, run `dev\restart-server.ps1` as administrator. If it works but the public address does not, check the Cloudflare Tunnel.
+- **"Cannot reach the server" only at school:** the district filter may be blocking the subdomain. Ask IT to allow `read.learningwithloomer.ca`.
+- **Update broke something:** the backup is in `pb_data\backups\before-update-*.zip`. Restore it from the PocketBase admin screen (`/_/`, Settings, Backups).
+- **Port in use:** another app is on 8094. Nothing was installed. Pick another port in `install-server.ps1`, `restart-server.ps1`, `update-server.ps1` and `server-setup.mjs`.
+
+## Checks for whoever changes the code
+
+- `node dev/test-accounts.mjs` runs the account rules against a throwaway server (about 40 checks). Run it after every change to `pb_hooks` or `pb_migrations`.
+- Never commit `pb_data`, passwords, student lists, `portal-key.txt`, `ai-key.txt` or anything in `books/`.

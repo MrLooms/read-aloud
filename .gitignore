@@ -1,0 +1,25 @@
+# Live database and backups: never commit
+pb_data/
+pocketbase.exe
+# Passwords and secrets
+dev/server-admin.txt
+dev/*.log
+dev/checks/
+# Student lists and exports
+*.csv
+import/
+# the Claude API key for drafting questions: never commit
+ai-key.txt
+# the secret shared with the audio service: never commit
+audio-key.txt
+# the secret shared with the school login portal: never commit
+portal-key.txt
+# the audio service: its own Python setup and the audio it has made
+audio/.venv/
+audio/cache/
+__pycache__/
+# uploaded books (copyright): never commit
+books/
+
+# the deploy zip
+*.zip
