@@ -22,7 +22,14 @@ Open `http://127.0.0.1:8198/`. Teacher: `teacher@demo.example` / `demo-teacher-p
 
 Do it outside class time. Before installing anything on this server, follow the health checks in `C:\shattered-sky-server\voice\README.md` (memory test, a fresh backup).
 
-1. Copy this folder to the server (for example `C:\read-aloud`). `pocketbase.exe` must be in it.
+1. Get the files onto the server, in `C:\read-aloud`:
+
+   ```powershell
+   git clone https://github.com/MrLooms/read-aloud.git C:\read-aloud
+   Copy-Item C:\shattered-sky-server\pocketbase.exe C:\read-aloud\pocketbase.exe
+   ```
+
+   `pocketbase.exe` is not in git (it is large), so copy it from the Skyfray folder. Later updates come with `git pull`, which `dev\update-server.ps1` runs for you. (No GitHub? Copy the whole folder by hand instead; `pocketbase.exe` must be in it.)
 2. Make the first admin login (this is the PocketBase admin, not a teacher):
 
    ```powershell
