@@ -61,14 +61,20 @@
       throw new Error('That file could not be read as a PDF.');
     }
     const pages = [];
+    let rawWords = 0;
     for (let n = 1; n <= doc.numPages; n++) {
       progress('Reading page ' + n + ' of ' + doc.numPages + '…');
       const content = await (await doc.getPage(n)).getTextContent();
-      pages.push({ lines: Ingest.linesFromItems(content.items) });
+      const lines = Ingest.linesFromItems(content.items);
+      lines.forEach(l => { rawWords += Ingest.words(l.text); });
+      pages.push({ lines: lines });
     }
+    const count = doc.numPages;
     try { doc.destroy(); } catch (e) { /* done anyway */ }
     progress('Finding chapters…');
-    return Ingest.paragraphsFromPages(Ingest.stripRunning(pages));
+    const paras = Ingest.paragraphsFromPages(Ingest.stripRunning(pages));
+    paras.info = { pages: count, rawWords: rawWords };
+    return paras;
   }
 
   async function readBook(form) {
@@ -85,7 +91,11 @@
       paras = Ingest.paragraphsFromText(pasted);
     }
     const total = paras.reduce((n, p) => n + Ingest.words(p.t), 0);
-    if (total < MIN_WORDS) throw new Error('Almost no text could be read from that file. If it is a scanned book (pictures of pages), it cannot be read yet.');
+    if (total < MIN_WORDS) {
+      const i = paras.info;
+      if (i && i.rawWords < MIN_WORDS) throw new Error('This PDF has ' + i.pages + ' pages but only ' + i.rawWords + ' words of real text. It is almost certainly a scan (pictures of pages), which cannot be read yet. Test: open the PDF and try to select a sentence with the mouse. If you cannot, it is a scan.');
+      throw new Error('Read ' + (i ? i.pages + ' pages and ' + i.rawWords + ' words' : 'the file') + ', but could not find ' + MIN_WORDS + ' words of story text. Please tell the developer about this file.');
+    }
     const target = Number(val('#blen')) || 300;
     draft = { meta: { title: val('#btitle').trim() || name, author: val('#bauthor').trim(), sourceNote: val('#bsource').trim() }, target: target, paras: paras, editing: null };
     Object.assign(draft, Ingest.buildDraft(paras, target));
