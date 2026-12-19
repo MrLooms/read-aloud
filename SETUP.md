@@ -74,8 +74,12 @@ node dev/make-portal-key.mjs
 
 Then add `READALOUD_KEY` = the contents of `portal-key.txt` to the portal's Script Properties, and have it call `POST /api/portal/reset-password` with header `X-Portal-Key`. Without `portal-key.txt` the route is off. Never put the key in the Sheet or in git. (The portal's Apps Script needs a small addition for this app, like the ones for Beau Monde! and Skyfray. That is not done yet.)
 
-- **Add a book:** teacher page, "My books", "Add a book". Choose a PDF or text file (or paste text). Decide how to cut it: **one passage for each chapter**, or pieces of about a number of words you type. If your book marks chapters in an unusual way, type how a heading starts (for example `Day`). The file is read in your browser. Check the chapters (untick title pages and thank-yous). Fix anything wrong with Edit (typos are underlined), Split in two, Join with next, New chapter here, or open a passage and press "New passage starts here" between two paragraphs. "Find chapters and cut again" repeats the search with new settings. Then press **Save book**. Scanned books (pictures of pages) cannot be read yet. Try it first with `node dev/make-sample-pdf.mjs sample.pdf` (an invented story).
+- **Add a book:** teacher page, "My books", "Add a book". Choose a PDF or text file (or paste text). Every chapter becomes one passage (no word-count cutting). The page finds chapters by itself ("Chapter 1", "Part 1", "Part One", "Day 3" and so on, even when a scan misread a letter). If your book marks chapters in an unusual way, type how a heading starts (for example `Day`) and press "Find chapters again". The file is read in your browser. Check the chapters (untick title pages and thank-yous). Fix anything wrong with "Edit the text" (typos are underlined), "Join with the chapter above", or "New chapter starts here" between two paragraphs. Then press **Save book**. Scanned books (pictures of pages) are read by the server: see the next sections. Try it first with `node dev/make-sample-pdf.mjs sample.pdf` (an invented story).
 - **Fix a saved book:** open it from "My books" to edit a passage, rename a chapter, change the details, or delete the book.
+
+## AI clean-up of scans (optional)
+
+After a scan is read, the page can send the book text to the Claude AI (Haiku 5.5) to fix wrong letters and missing commas, with no approval step; you read the result on the review screen. Only the book text goes out, never anything about students. It costs about 10 cents for a long novel. To switch it on, put an Anthropic API key (from console.anthropic.com) in a file called `ai-key.txt` in the server folder (the folder with `pocketbase.exe`), on one line, then run `dev\restart-server.ps1`. Without the file the option simply does not appear. A paragraph the AI changes too much is ignored and the scan text is kept. There is a limit of about 2.5 million letters per teacher per day.
 
 ## Scanned books (one-time setup)
 
@@ -118,7 +122,7 @@ The server makes a nightly backup at 3:00 AM into `pb_data\backups` (keeps 14). 
 ## Checks for whoever changes the code
 
 - `node dev/test-accounts.mjs` runs the account rules against a throwaway server (about 40 checks). Run it after every change to `pb_hooks` or `pb_migrations`.
-- `node dev/test-ocr.mjs` (after `cd ocr && npm install`) sends a scanned PDF through PocketBase and the reader and checks the chapters and wording that come out. About a minute.
+- `node dev/test-ai.mjs` checks the AI clean-up against a pretend AI (no key or cost). `node dev/test-ocr.mjs` (after `cd ocr && npm install`) sends a scanned PDF through PocketBase and the reader and checks the chapters and wording that come out. About a minute.
 - `node dev/test-books.mjs` runs the book rules (who may see and change a book, limits, deleting), and `node dev/test-ingest.mjs` checks chapter detection and passage splitting. Neither touches real data.
 - `pb_public/vendor` holds pdf.js (Apache licence) so the PDF reader loads from this server, not an outside site. The files end in `.js` on purpose, so every web server sends them as JavaScript.
 - Never commit `pb_data`, passwords, student lists, `portal-key.txt`, `ai-key.txt` or anything in `books/`.

@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { startTestServer, root } from './test-lib.mjs';
 
@@ -13,7 +14,20 @@ const port = Number(process.argv[2]) || 8198;
 const ocrPort = port + 1;
 const ocrKey = 'demo-ocr-key-0123456789abcdef0123456789abcdef';
 const haveOcr = fs.existsSync(path.join(root, 'ocr', 'node_modules'));
-const srv = await startTestServer(port, null, haveOcr ? { env: { RA_OCR_KEY: ocrKey, RA_OCR_URL: 'http://127.0.0.1:' + ocrPort } } : {});
+// A pretend Claude API, so the AI clean-up can be tried without a key. It only fixes a few common reading mistakes.
+const aiPort = port + 2;
+const fakeAi = http.createServer((req, res) => {
+  let raw = '';
+  req.on('data', d => { raw += d; });
+  req.on('end', () => {
+    const paras = JSON.parse(JSON.parse(raw).messages[0].content);
+    const fix = p => p.replace(/\bChaptcr\b/g, 'Chapter').replace(/\brn(?=orning)/g, 'm').replace(/\bPart l\b/g, 'Part 1');
+    res.setHeader('content-type', 'application/json');
+    res.end(JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ paragraphs: paras.map(fix) }) }] }));
+  });
+});
+await new Promise(r => fakeAi.listen(aiPort, '127.0.0.1', r));
+const srv = await startTestServer(port, null, { env: Object.assign({ RA_AI_KEY: 'demo-ai-key-0123456789abcdef0123456789', RA_AI_URL: 'http://127.0.0.1:' + aiPort }, haveOcr ? { RA_OCR_KEY: ocrKey, RA_OCR_URL: 'http://127.0.0.1:' + ocrPort } : {}) });
 const ocr = haveOcr ? spawn('node', [path.join(root, 'ocr', 'server.mjs')], {
   stdio: 'inherit',
   env: Object.assign({}, process.env, { OCR_PORT: String(ocrPort), OCR_KEY: ocrKey, OCR_ALLOWED: srv.data, OCR_JOBS: fs.mkdtempSync(path.join(os.tmpdir(), 'ra-demo-ocr-')) }),
@@ -30,4 +44,4 @@ const logins = await must('apiTeacherAddStudents', cls.id, 'Test Ann\nTest Bo');
 console.log('Demo server ready on ' + srv.base + '   (class code ' + cls.code + ')');
 logins.forEach(l => console.log(l.name + ': ' + l.username + ' / ' + l.password + '   (one-time password: you choose a new one at first sign in)'));
 if (!haveOcr) console.log('(Scanned books are off in this demo: run  cd ocr && npm install  first.)');
-process.on('SIGINT', () => { if (ocr) ocr.kill(); srv.stop(); setTimeout(() => process.exit(0), 700); });
+process.on('SIGINT', () => { if (ocr) ocr.kill(); fakeAi.close(); srv.stop(); setTimeout(() => process.exit(0), 700); });

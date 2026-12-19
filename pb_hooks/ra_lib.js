@@ -477,6 +477,11 @@ const API = {
   apiTeacherOcrResult: (ctx, job) => require(`${__hooks}/ocr_lib.js`).result(ctx, text(job)),
   apiTeacherOcrCancel: (ctx, job) => require(`${__hooks}/ocr_lib.js`).cancel(ctx, text(job)),
 
+  /* ----- AI clean-up of scanned text (see ai_lib.js). Only book text the teacher uploaded is sent. ----- */
+
+  apiTeacherAiReady: ctx => require(`${__hooks}/ai_lib.js`).ready(ctx),
+  apiTeacherAiTidy: (ctx, paragraphs) => require(`${__hooks}/ai_lib.js`).tidy(ctx, paragraphs),
+
   /* ----- owner ----- */
 
   apiOwnerAccounts: (ctx) => accounts(ctx),
@@ -544,7 +549,7 @@ const API = {
 };
 
 // Functions that only read, so they skip the all-at-once database step.
-const READ_ONLY = ['apiMe', 'apiTeacherDash', 'apiTeacherRoster', 'apiOwnerAccounts', 'apiTeacherBooks', 'apiTeacherBook', 'apiTeacherOcrStatus'];
+const READ_ONLY = ['apiMe', 'apiTeacherDash', 'apiTeacherRoster', 'apiOwnerAccounts', 'apiTeacherBooks', 'apiTeacherBook', 'apiTeacherOcrStatus', 'apiTeacherAiReady', 'apiTeacherAiTidy'];
 
 function reply(e, name, err) {
   if (err && err.userStatus) return e.json(err.userStatus, { message: err.message });

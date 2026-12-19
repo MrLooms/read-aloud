@@ -168,6 +168,11 @@
     return prev[b.length];
   }
 
+  // "ONE" and "one" both read "One"; roman numerals and digits stay as they are.
+  function numberLabel(n) {
+    return /^[ivxlc]+$/i.test(n) ? n.toUpperCase() : /^\d+$/.test(n) ? n : n.toLowerCase().replace(/(^|[\s-])([a-z])/g, (x, p, c) => p + c.toUpperCase());
+  }
+
   // Scanned books come out with small reading mistakes: "Chaptcr 3", "CHAPTER Il", "| Chapter l2". Put the heading words right
   // before looking for chapters. (Only the first two words are touched, and only when they are close to what a heading looks like.)
   function fixHeading(t) {
@@ -200,7 +205,9 @@
     const letters = (line.match(/[A-Za-z]/g) || []).length;
     if (letters < 3 || letters < line.replace(/\s/g, '').length * 0.85) return false;
     if (/(^|\s)[^A-Za-z0-9\s]+(\s|$)/.test(line)) return false;
-    return line.split(/\s+/).some(w => w.replace(/[^A-Za-z]/g, '').length >= 3);
+    const SMALL = /^(a|i|an|as|at|be|by|do|go|he|if|in|is|it|me|my|no|of|on|or|so|to|up|us|we|oh)$/i;
+    const ws = line.split(/\s+/).map(w => w.replace(/[^A-Za-z]/g, '')).filter(Boolean);
+    return ws.some(w => w.length >= 3) && ws.every(w => w.length >= 3 || SMALL.test(w));
   }
 
   // A short line right after "Chapter 3" is usually its title ("The Boy Who Lived"), not story text.
@@ -231,7 +238,7 @@
         }
       }
       let m = LABELLED.exec(t);
-      if (m) { (/^chapter$/i.test(m[1]) ? hits.chapter : hits.divider).push({ i: i, label: cap(m[1].toLowerCase()) + ' ' + m[2].replace(/^[a-z]/, c => c.toUpperCase()), rest: m[3].replace(/[\s.·…]+\d+$/, '').trim() }); return; }
+      if (m) { (/^chapter$/i.test(m[1]) ? hits.chapter : hits.divider).push({ i: i, label: cap(m[1].toLowerCase()) + ' ' + numberLabel(m[2]), rest: m[3].replace(/[\s.·…]+\d+$/, '').trim() }); return; }
       m = SPECIAL.exec(t);
       if (m) { hits.special.push({ i: i, label: cap(m[1].toLowerCase()), rest: m[2].replace(/[\s.·…]+\d+$/, '').trim() }); return; }
       if (MATTER.test(t)) { hits.matter.push({ i: i, label: cap(t), rest: '' }); return; }

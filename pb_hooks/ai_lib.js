@@ -1,0 +1,121 @@
+// Tidying scanned text with AI. A scan read by the OCR service has small reading mistakes (wrong letters, lost commas and quotes).
+// The teacher's browser sends the book's paragraphs here, a few thousand words at a time; this file asks the Claude API to fix only
+// those mistakes and sends the paragraphs back. Only book text the teacher uploaded goes out: never a student's name, answer or drawing.
+// The key is ai-key.txt in the server folder (or env RA_AI_KEY; never in git). No key: the option is simply not offered.
+// (Hooks cannot see top-level variables, so this file is loaded with require.)
+
+const MODEL = 'claude-haiku-5-5';
+const MAX_PARAGRAPHS = 80;
+const MAX_CHARS = 24000;                  // per request, about 4,000 words
+const DAILY_CHARS = 2500000;              // per teacher per day: several long novels, a stop for runaway loops
+
+function problem(message, status) {
+  const err = new Error(message);
+  err.userStatus = status || 400;
+  return err;
+}
+
+function config() {
+  let key = String($os.getenv('RA_AI_KEY') || '').trim();
+  if (!key) { try { key = String(toString($os.readFile(`${__hooks}/../ai-key.txt`))).trim(); } catch (err) { /* off */ } }
+  if (key.length < 20) return null;
+  return {
+    key: key,
+    url: String($os.getenv('RA_AI_URL') || 'https://api.anthropic.com').replace(/\/+$/, ''),
+    model: String($os.getenv('RA_AI_MODEL') || MODEL),
+  };
+}
+
+const SYSTEM = [
+  'You correct reading mistakes in text that came from optical character recognition of a scanned novel.',
+  'You receive a JSON array of paragraphs. Return a JSON object {"paragraphs": [...]} with exactly the same number of paragraphs, in the same order.',
+  'Fix only what the scan got wrong: letters misread as other letters (rn for m, l or 1 for I, 0 for O), broken or run-together words, stray marks, lost or wrong punctuation (commas, full stops, quotation marks, apostrophes, hyphens, dashes), wrong spacing.',
+  'Never rewrite, paraphrase, shorten, expand, modernise or "improve" anything. Keep the author\'s wording, spelling, dialect, names, made-up words and grammar even if they look odd.',
+  'Never merge, split, add, drop or reorder paragraphs. Never add commentary.',
+  'Headings such as "Chapter 3" or "Part 1" stay headings: only fix reading mistakes in them.',
+  'If a paragraph is already correct, return it unchanged.',
+].join(' ');
+
+const SCHEMA = {
+  type: 'object',
+  properties: { paragraphs: { type: 'array', items: { type: 'string' } } },
+  required: ['paragraphs'],
+  additionalProperties: false,
+};
+
+const words = s => (String(s).match(/\S+/g) || []).length;
+
+// A corrected paragraph is only taken when it is close to the original. A big change means the model went wrong, so the original stays.
+function acceptable(before, after) {
+  if (typeof after !== 'string') return false;
+  const b = before.length, a = after.length;
+  if (!after.trim()) return false;
+  if (Math.abs(a - b) > 3 && (a < b * 0.85 || a > b * 1.15)) return false;
+  const wb = words(before), wa = words(after);
+  return Math.abs(wb - wa) <= Math.max(2, wb * 0.12);
+}
+
+function ready(ctx) {
+  if (ctx.auth.collection().name !== 'teachers') throw problem('Teachers only.', 403);
+  return { ready: !!config() };
+}
+
+function tidy(ctx, input) {
+  if (ctx.auth.collection().name !== 'teachers') throw problem('Teachers only.', 403);
+  const cfg = config();
+  if (!cfg) throw problem('AI clean-up is not set up on this server.', 503);
+  if (!Array.isArray(input) || !input.length || input.length > MAX_PARAGRAPHS) throw problem('Send between 1 and ' + MAX_PARAGRAPHS + ' paragraphs at a time.');
+  const paragraphs = input.map(p => String(p == null ? '' : p));
+  const chars = paragraphs.reduce((n, p) => n + p.length, 0);
+  if (chars > MAX_CHARS) throw problem('That is too much text for one request.');
+
+  const day = 'ai:' + ctx.auth.id + ':' + new Date().toISOString().slice(0, 10);
+  const used = Number($app.store().get(day) || 0);
+  if (used + chars > DAILY_CHARS) throw problem('The AI clean-up limit for today has been reached. Try again tomorrow, or fix the text by hand.', 429);
+
+  let res;
+  try {
+    res = $http.send({
+      url: cfg.url + '/v1/messages', method: 'POST', timeout: 150,
+      headers: { 'x-api-key': cfg.key, 'anthropic-version': '2026-10-21', 'content-type': 'application/json' },
+      body: JSON.stringify({
+        model: cfg.model,
+        max_tokens: 16000,
+        thinking: { type: 'disabled' },
+        system: SYSTEM,
+        messages: [{ role: 'user', content: JSON.stringify(paragraphs) }],
+        output_config: { format: { type: 'json_schema', schema: SCHEMA } },
+      }),
+    });
+  } catch (err) {
+    throw problem('The AI service could not be reached. Check the server\'s internet connection and try again.', 503);
+  }
+  if (res.statusCode === 401 || res.statusCode === 403) throw problem('The AI key was not accepted. Ask whoever runs the server to check ai-key.txt.', 503);
+  if (res.statusCode === 429 || res.statusCode === 529) throw problem('The AI service is busy. Please wait a minute and try again.', 503);
+  if (res.statusCode !== 200) {
+    $app.logger().error('ai tidy failed', 'status', res.statusCode);
+    throw problem('The AI service gave an error. Please try again.', 502);
+  }
+  $app.store().set(day, used + chars);
+
+  // On any surprise the original text is returned untouched, so a bad answer can never damage the book.
+  const original = { paragraphs: paragraphs, changed: 0, kept: paragraphs.length, ok: false };
+  const body = res.json;
+  if (!body || body.stop_reason !== 'end_turn' || !Array.isArray(body.content)) return original;
+  const block = body.content.filter(c => c && c.type === 'text')[0];
+  let out;
+  try { out = JSON.parse(block.text); } catch (err) { return original; }
+  if (!out || !Array.isArray(out.paragraphs) || out.paragraphs.length !== paragraphs.length) return original;
+
+  let changed = 0;
+  const result = paragraphs.map((before, i) => {
+    const after = out.paragraphs[i];
+    if (after === before) return before;
+    if (!acceptable(before, after)) return before;
+    changed++;
+    return after.replace(/\s+/g, ' ').trim();
+  });
+  return { paragraphs: result, changed: changed, kept: paragraphs.length - changed, ok: true };
+}
+
+module.exports = { ready: ready, tidy: tidy };

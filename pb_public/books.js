@@ -1,4 +1,4 @@
-// Read-Aloud, Phase 1: adding a book (PDF or text), checking its chapters and passages, and looking after saved books.
+// Read-Aloud, Phase 1: adding a book (PDF or text), checking its chapters, and looking after saved books.
 // The file is read inside this browser. Nothing is sent to the server until the teacher presses Save.
 // app.js gives this file its helpers (window.RA) and calls Books.acts / Books.forms for the buttons and forms below.
 (function () {
@@ -7,21 +7,15 @@
   const MAX_FILE_MB = 80;
   const MIN_WORDS = 100;
 
-  // How to cut the book: whole chapters, or a word count of the teacher's choosing; and optionally what chapter headings start with.
+  // Each chapter is one passage. The teacher may say what chapter headings start with, for books where the automatic search misses them.
   function settingsHtml(p, settings) {
     const { esc } = ui();
-    const whole = settings.target === 0;
-    return '<label for="' + p + 'mode">Passages</label><div class="row"><select id="' + p + 'mode" style="width:auto">' +
-      '<option value="chapter"' + (whole ? ' selected' : '') + '>One passage for each chapter</option>' +
-      '<option value="words"' + (whole ? '' : ' selected') + '>Cut each chapter into pieces of about</option></select>' +
-      '<input id="' + p + 'words" type="number" min="60" max="3000" step="10" style="width:6em" value="' + (whole ? 300 : settings.target) + '"> <span>words</span></div>' +
-      '<label for="' + p + 'marker">Chapter headings start with (optional)</label><input id="' + p + 'marker" type="text" maxlength="40" placeholder="Chapter" value="' + esc(settings.marker) + '">' +
-      '<p class="muted">Leave this empty to find chapters automatically. If your book marks chapters some other way (for example \'Day\' or \'***\'), type how each heading starts.</p>';
+    return '<label for="' + p + 'marker">Chapter headings start with (optional)</label><input id="' + p + 'marker" type="text" maxlength="40" placeholder="Chapter" value="' + esc(settings.marker) + '">' +
+      '<p class="muted">Leave this empty to find chapters automatically (Chapter 1, Part 1, Day 1 with numbers or words, and so on). If your book marks chapters some other way (for example \'Day\' or \'***\'), type how each heading starts.</p>';
   }
   function readSettings(p) {
     const { val } = ui();
-    const words = Math.max(60, Math.min(3000, Number(val('#' + p + 'words')) || 300));
-    return { target: val('#' + p + 'mode') === 'chapter' ? 0 : words, marker: val('#' + p + 'marker').trim() };
+    return { target: 0, marker: val('#' + p + 'marker').trim() };
   }
 
   let draft = null;                                   // the book being checked, before it is saved
@@ -29,8 +23,8 @@
 
   const clean = text => String(text || '').replace(/\r\n?/g, '\n').split(/\n[ \t]*\n/).map(p => p.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n\n');
   const paragraphs = text => text.split('\n\n').map(p => '<p>' + ui().esc(p) + '</p>').join('');
-  // The paragraphs of a passage. In the review screen there is a button between two paragraphs to start a new passage there.
-  const paragraphsWithCuts = (text, ci, pi) => text.split('\n\n').map((p, k) => (k ? '<button class="link" data-act="bsplitat" data-c="' + ci + '" data-p="' + pi + '" data-k="' + k + '">✂ New passage starts here</button>' : '') + '<p>' + ui().esc(p) + '</p>').join('');
+  // The paragraphs of a chapter. In the review screen there is a button between two paragraphs to start a new chapter there.
+  const paragraphsWithCuts = (text, ci, pi) => text.split('\n\n').map((p, k) => (k ? '<button class="link" data-act="bsplitat" data-c="' + ci + '" data-p="' + pi + '" data-k="' + k + '">✂ New chapter starts here</button>' : '') + '<p>' + ui().esc(p) + '</p>').join('');
   const preview = text => ui().esc(text.length > 150 ? text.slice(0, 150).replace(/\s+\S*$/, '') + '…' : text);
   const keepScroll = async fn => { const y = window.scrollY; await fn(); window.scrollTo(0, y); };
 
@@ -39,8 +33,8 @@
   function listHtml(books) {
     const { esc } = ui();
     return '<h2>My books</h2><div class="card">' +
-      (books.length ? '<table><thead><tr><th>Book</th><th>Chapters</th><th>Passages</th><th>Words</th><th></th></tr></thead><tbody>' +
-        books.map(b => '<tr><td><strong>' + esc(b.title) + '</strong>' + (b.author ? '<br><span class="muted">' + esc(b.author) + '</span>' : '') + '</td><td>' + b.chapters + '</td><td>' + b.passages + '</td><td>' + num(b.words) +
+      (books.length ? '<table><thead><tr><th>Book</th><th>Chapters</th><th>Words</th><th></th></tr></thead><tbody>' +
+        books.map(b => '<tr><td><strong>' + esc(b.title) + '</strong>' + (b.author ? '<br><span class="muted">' + esc(b.author) + '</span>' : '') + '</td><td>' + b.chapters + '</td><td>' + num(b.words) +
           '</td><td><button data-act="openbook" data-id="' + b.id + '">Open</button></td></tr>').join('') + '</tbody></table>'
         : '<p>No books yet.</p>') +
       '<p><button data-act="addbook">Add a book</button></p>' +
@@ -60,10 +54,17 @@
       '<label for="bauthor">Author (optional)</label><input id="bauthor" type="text" maxlength="100">' +
       '<label for="bsource">Where it came from (optional, for your own notes)</label><input id="bsource" type="text" maxlength="200">' +
       settingsHtml('b', { target: 0, marker: '' }) +
+      '<div id="aislot"></div>' +
       '<div class="msg">' + (message ? '<div class="error" role="alert">' + esc(message) + '</div>' : '') + '</div>' +
       '<p id="progress" class="muted" aria-live="polite"></p>' +
       '<p><button type="submit">Read the book</button></p></form>' +
       '<div class="notice">Scanned books (pictures of pages) are read by the server, which takes a few minutes. A PDF with selectable text, or a text file, is much faster. A scan is only as good as its pages: crooked or faint pages may have mistakes to fix on the next screen.</div>');
+    // Offer the AI clean-up only when this server has it switched on.
+    Net.call('apiTeacherAiReady').then(r => {
+      const slot = document.getElementById('aislot');
+      if (r && r.ready && slot) slot.innerHTML = '<label class="check"><input type="checkbox" id="bai" checked> Fix scan reading mistakes with AI (scanned books only)</label>' +
+        '<p class="muted">After a scan is read, the book text (nothing about students) is sent to the Claude AI service to fix wrong letters and missing commas. It only corrects, it does not rewrite. You still see the result before saving.</p>';
+    }, () => {});
   }
 
   async function readPdf(file) {
@@ -129,7 +130,46 @@
     const got = await Net.call('apiTeacherOcrResult', sent.job);
     const paras = Ingest.paragraphsFromPages(Ingest.stripRunning(got.pages));
     paras.info = { pages: got.pages.length, rawWords: paras.reduce((t, p) => t + Ingest.words(p.t), 0) };
+    paras.scanned = true;
     return paras;
+  }
+
+  // The AI pass over a scan: paragraphs go out a few thousand words at a time and come back corrected. If anything goes wrong the
+  // original text is kept, so this can only help. Returns the paragraphs and a sentence for the review screen.
+  async function aiPass(paras) {
+    const progress = text => { const box = document.getElementById('progress'); if (box) box.textContent = text; };
+    const MAX_CHARS = 12000, MAX_PARAS = 50, TOO_LONG = 20000;
+    const chunks = [];
+    let cur = [], size = 0;
+    const flush = () => { if (cur.length) chunks.push(cur); cur = []; size = 0; };
+    paras.forEach((p, i) => {
+      if (p.t.length > TOO_LONG) { flush(); return; }
+      if (cur.length >= MAX_PARAS || size + p.t.length > MAX_CHARS) flush();
+      cur.push(i); size += p.t.length;
+    });
+    flush();
+    const out = paras.map(p => Object.assign({}, p));
+    let done = 0, changed = 0, stopped = '';
+    let next = 0;
+    const worker = async () => {
+      while (next < chunks.length && !stopped) {
+        const idx = chunks[next++];
+        try {
+          const r = await Net.call('apiTeacherAiTidy', idx.map(i => paras[i].t));
+          idx.forEach((i, k) => { out[i].t = r.paragraphs[k]; });
+          changed += r.changed;
+        } catch (e) {
+          if (!stopped) stopped = (e && e.message) || 'It stopped.';
+        }
+        done++;
+        progress('Fixing reading mistakes with AI… ' + done + ' of ' + chunks.length + ' parts.');
+      }
+    };
+    progress('Fixing reading mistakes with AI… 0 of ' + chunks.length + ' parts.');
+    await Promise.all([worker(), worker(), worker()]);
+    out.info = paras.info;
+    out.scanned = true;
+    return { paras: out, note: stopped ? 'The AI clean-up stopped early (' + stopped + '). The parts it did not reach are the plain scan text.' : 'The AI fixed reading mistakes in ' + num(changed) + ' of ' + num(paras.length) + ' paragraphs. Read it over, it can still miss things.' };
   }
 
   async function readBook(form) {
@@ -151,13 +191,16 @@
       if (i && i.rawWords < MIN_WORDS) throw new Error('This PDF has ' + i.pages + ' pages but only ' + i.rawWords + ' words of real text. It is probably a scan that could not be read. Please try again, or use a text version of the book.');
       throw new Error('Read ' + (i ? i.pages + ' pages and ' + i.rawWords + ' words' : 'the file') + ', but could not find ' + MIN_WORDS + ' words of story text. Please tell the developer about this file.');
     }
+    let aiNote = '';
+    const wantAi = document.getElementById('bai');
+    if (paras.scanned && wantAi && wantAi.checked) { const r = await aiPass(paras); paras = r.paras; aiNote = r.note; }
     const settings = readSettings('b');
-    draft = { meta: { title: val('#btitle').trim() || name, author: val('#bauthor').trim(), sourceNote: val('#bsource').trim() }, settings: settings, paras: paras, editing: null };
+    draft = { notes: aiNote ? [aiNote] : [], meta: { title: val('#btitle').trim() || name, author: val('#bauthor').trim(), sourceNote: val('#bsource').trim() }, settings: settings, paras: paras, editing: null };
     Object.assign(draft, Ingest.buildDraft(paras, settings));
     viewReview();
   }
 
-  /* ---------- checking the chapters and passages ---------- */
+  /* ---------- checking the chapters ---------- */
 
   function stats() {
     const used = draft.chapters.filter(c => c.include);
@@ -171,20 +214,21 @@
     const s = stats();
     const editing = draft.editing;
     page(top('', '<button class="secondary" data-act="cancelbook">Cancel</button>') + '<h1>Check the book</h1>' +
-      '<p class="muted">Look over the chapters and passages. Change anything that is wrong, then press Save at the bottom.</p>' +
+      '<p class="muted">Look over the chapters. Change anything that is wrong, then press Save at the bottom.</p>' +
       '<div class="card"><label for="mtitle">Title</label><input id="mtitle" type="text" maxlength="120" data-field="title" value="' + esc(draft.meta.title) + '">' +
       '<label for="mauthor">Author</label><input id="mauthor" type="text" maxlength="100" data-field="author" value="' + esc(draft.meta.author) + '">' +
       '<label for="msource">Where it came from</label><input id="msource" type="text" maxlength="200" data-field="sourceNote" value="' + esc(draft.meta.sourceNote) + '">' +
       settingsHtml('m', draft.settings) +
-      '<p><button class="secondary" data-act="resplit">Find chapters and cut again</button></p>' +
+      '<p><button class="secondary" data-act="resplit">Find chapters again</button></p>' +
       '<p class="muted">This starts again from the original text, so it throws away your changes below.</p></div>' +
-      (draft.found ? '' : '<div class="notice"><strong>No chapter headings were found,</strong> so the whole book is one chapter. Type how a chapter heading starts in the box above (for example Chapter) and press the button, or use "New chapter here" on a passage to start a chapter where you want one.</div>') +
-      '<div class="notice"><strong>' + s.chapters + ' chapters, ' + s.passages + ' passages, ' + num(s.words) + ' words</strong> will be saved. Unticked chapters (title pages, contents, thanks) are left out.</div>' +
+      (draft.found ? '' : '<div class="notice"><strong>No chapter headings were found,</strong> so the whole book is one chapter. Type how a chapter heading starts in the box above (for example Part) and press the button, or open the text and use "New chapter starts here" between two paragraphs.</div>') +
+      (draft.notes || []).map(n => '<div class="notice">' + esc(n) + '</div>').join('') +
+      '<div class="notice"><strong>' + s.chapters + ' chapters, ' + num(s.words) + ' words</strong> will be saved. Each chapter is one passage for the class. Unticked chapters (title pages, contents, thanks) are left out.</div>' +
       (message ? '<div class="error" role="alert">' + esc(message) + '</div>' : '') +
       draft.chapters.map((c, ci) => {
         const words = c.passages.reduce((n, p) => n + Ingest.words(p), 0);
         return '<div class="card' + (c.include ? '' : ' off') + '"><div class="row space"><label class="check"><input type="checkbox" data-cinc="' + ci + '"' + (c.include ? ' checked' : '') + '> Include</label>' +
-          '<span class="muted">' + c.passages.length + ' passages, ' + num(words) + ' words</span></div>' +
+          '<span class="muted">' + num(words) + ' words</span></div>' +
           '<label for="ct' + ci + '">Chapter title</label><input id="ct' + ci + '" type="text" maxlength="120" data-ctitle="' + ci + '" value="' + esc(c.title) + '">' +
           (ci > 0 ? '<p><button class="secondary small" data-act="joinchapter" data-c="' + ci + '">Join with the chapter above</button></p>' : '') +
           c.passages.map((p, pi) => passageHtml(ci, pi, p, editing && editing.c === ci && editing.p === pi)).join('') + '</div>';
@@ -195,17 +239,13 @@
   function passageHtml(ci, pi, text, isEditing) {
     const { esc } = ui();
     const where = 'data-c="' + ci + '" data-p="' + pi + '"';
-    const head = '<div class="row space"><strong>Passage ' + (pi + 1) + '</strong><span class="muted">' + Ingest.words(text) + ' words</span></div>';
+    const head = '<div class="row space"><span class="muted">' + Ingest.words(text) + ' words</span></div>';
     if (isEditing) {
-      return '<div class="passage">' + head + '<label for="bedit">Edit the text (a blank line starts a new paragraph; misspelled words are underlined)</label><textarea id="bedit" spellcheck="true" style="min-height:220px">' + esc(text) + '</textarea>' +
+      return '<div class="passage">' + head + '<label for="bedit">Edit the text (a blank line starts a new paragraph; misspelled words are underlined)</label><textarea id="bedit" spellcheck="true" style="min-height:260px">' + esc(text) + '</textarea>' +
         '<p class="row"><button data-act="bsaveedit" ' + where + '>Keep changes</button><button class="secondary" data-act="bcanceledit">Cancel</button></p></div>';
     }
     return '<div class="passage">' + head + '<details><summary>' + preview(text) + '</summary>' + paragraphsWithCuts(text, ci, pi) + '</details>' +
-      '<div class="row"><button class="secondary small" data-act="bedit" ' + where + '>Edit</button>' +
-      '<button class="secondary small" data-act="bsplit" ' + where + '>Split in two</button>' +
-      '<button class="secondary small" data-act="bjoin" ' + where + '>Join with next</button>' +
-      (pi > 0 ? '<button class="secondary small" data-act="bnewchapter" ' + where + '>New chapter here</button>' : '') +
-      '<button class="danger small" data-act="bdelete" ' + where + '>Delete</button></div></div>';
+      '<div class="row"><button class="secondary small" data-act="bedit" ' + where + '>Edit the text</button></div></div>';
   }
 
   const at = b => ({ c: Number(b.dataset.c), p: Number(b.dataset.p) });
@@ -215,7 +255,7 @@
     if (!chapters.length) throw new Error('There is nothing to save. Tick at least one chapter.');
     const book = await Net.call('apiTeacherSaveBook', draft.meta, chapters);
     draft = null;
-    return viewBook(book.id, 'Saved. "' + book.title + '" has ' + book.chapters + ' chapters and ' + book.passages + ' passages.');
+    return viewBook(book.id, 'Saved. "' + book.title + '" has ' + book.chapters + ' chapters.');
   }
 
   /* ---------- a saved book ---------- */
@@ -227,16 +267,16 @@
     const b = data.book;
     saved.id = id;
     page(top('', '<button class="secondary" data-act="home">All classes and books</button>') + '<h1>' + esc(b.title) + '</h1>' +
-      '<p class="muted">' + (b.author ? esc(b.author) + ' · ' : '') + b.chapters + ' chapters, ' + b.passages + ' passages, ' + num(b.words) + ' words</p>' +
+      '<p class="muted">' + (b.author ? esc(b.author) + ' · ' : '') + b.chapters + ' chapters, ' + num(b.words) + ' words</p>' +
       (notice ? '<div class="notice">' + esc(notice) + '</div>' : '') +
       '<div class="notice">Only you can see this text. Students will only ever receive the passage you release to the class.</div>' +
       data.chapters.map(c => '<div class="card"><div class="row space"><h2 style="margin:0">' + esc(c.title) + '</h2><button class="secondary small" data-act="brenamechapter" data-id="' + c.id + '" data-title="' + esc(c.title) + '">Rename</button></div>' +
         c.passages.map(p => {
           if (saved.editing === p.id) {
-            return '<form class="passage" id="pedit" data-id="' + p.id + '"><label for="pedittext">Edit passage ' + p.ord + ' (a blank line starts a new paragraph)</label><textarea id="pedittext" spellcheck="true" style="min-height:220px">' + esc(p.text) + '</textarea>' +
+            return '<form class="passage" id="pedit" data-id="' + p.id + '"><label for="pedittext">Edit the chapter text (a blank line starts a new paragraph)</label><textarea id="pedittext" spellcheck="true" style="min-height:260px">' + esc(p.text) + '</textarea>' +
               '<div class="msg"></div><p class="row"><button type="submit">Save changes</button><button type="button" class="secondary" data-act="pcancel">Cancel</button></p></form>';
           }
-          return '<div class="passage"><div class="row space"><strong>Passage ' + p.ord + '</strong><span class="muted">' + p.words + ' words</span></div>' +
+          return '<div class="passage"><div class="row space"><span class="muted">' + num(p.words) + ' words</span></div>' +
             '<details><summary>' + preview(p.text) + '</summary>' + paragraphs(p.text) + '</details>' +
             '<p><button class="secondary small" data-act="pedit" data-id="' + p.id + '">Edit text</button></p></div>';
         }).join('') + '</div>').join('') +
@@ -254,7 +294,7 @@
     openbook: b => { saved.editing = ''; return viewBook(b.dataset.id); },
     cancelbook: () => { if (draft && !confirm('Leave without saving this book?')) return; draft = null; return ui().home(); },
     resplit: () => {
-      if (!confirm('Find chapters and cut the book again? Your changes to chapters and passages are lost.')) return;
+      if (!confirm('Find chapters again? Your changes to chapters are lost.')) return;
       draft.settings = readSettings('m');
       draft.editing = null;
       Object.assign(draft, Ingest.buildDraft(draft.paras, draft.settings));
@@ -263,7 +303,7 @@
     joinchapter: b => {
       const c = Number(b.dataset.c);
       const [gone] = draft.chapters.splice(c, 1);
-      draft.chapters[c - 1].passages = draft.chapters[c - 1].passages.concat(gone.passages);
+      draft.chapters[c - 1].passages = [draft.chapters[c - 1].passages.concat(gone.passages).join('\n\n')];
       draft.editing = null;
       return keepScroll(() => viewReview());
     },
@@ -277,43 +317,13 @@
       draft.editing = null;
       return keepScroll(() => viewReview());
     },
-    bsplit: b => {
-      const { c, p } = at(b);
-      const parts = Ingest.splitInHalf(draft.chapters[c].passages[p]);
-      if (!parts) return alert('That passage is only one sentence, so it cannot be split.');
-      draft.chapters[c].passages.splice(p, 1, parts[0], parts[1]);
-      draft.editing = null;
-      return keepScroll(() => viewReview());
-    },
+    // A new chapter starts at a paragraph the teacher picks.
     bsplitat: b => {
       const { c, p } = at(b);
       const k = Number(b.dataset.k);
       const pieces = draft.chapters[c].passages[p].split('\n\n');
-      draft.chapters[c].passages.splice(p, 1, pieces.slice(0, k).join('\n\n'), pieces.slice(k).join('\n\n'));
-      draft.editing = null;
-      return keepScroll(() => viewReview());
-    },
-    bjoin: b => {
-      const { c, p } = at(b);
-      const list = draft.chapters[c].passages;
-      if (p + 1 >= list.length) return alert('This is the last passage in the chapter. Use "Join with the chapter above" on the next chapter instead.');
-      list.splice(p, 2, list[p] + '\n\n' + list[p + 1]);
-      draft.editing = null;
-      return keepScroll(() => viewReview());
-    },
-    bnewchapter: b => {
-      const { c, p } = at(b);
-      const chapter = draft.chapters[c];
-      const rest = chapter.passages.splice(p);
-      draft.chapters.splice(c + 1, 0, { title: 'New chapter', include: true, passages: rest });
-      draft.editing = null;
-      return keepScroll(() => viewReview());
-    },
-    bdelete: b => {
-      const { c, p } = at(b);
-      if (!confirm('Delete this passage? Its text is removed from the book.')) return;
-      draft.chapters[c].passages.splice(p, 1);
-      if (!draft.chapters[c].passages.length) draft.chapters.splice(c, 1);
+      draft.chapters[c].passages[p] = pieces.slice(0, k).join('\n\n');
+      draft.chapters.splice(c + 1, 0, { title: 'New chapter', include: true, passages: [pieces.slice(k).join('\n\n')] });
       draft.editing = null;
       return keepScroll(() => viewReview());
     },

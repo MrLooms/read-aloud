@@ -1,6 +1,6 @@
 # Read-Aloud Classroom App: PLAN
 
-Working title: **Read-Aloud**. Teacher reads a novel aloud (live, from a recording, or with TTS). Every student's Chromebook shows the passage, highlights the current word, and scrolls in lockstep. Students look up words, answer checkpoints, send private questions, and sketch. Teacher sees it all on a dashboard.
+Working title: **Read-Aloud**. Teacher reads a novel aloud (live, from a recording, or with TTS). Every student's Chromebook shows the passage, highlights the current line, and scrolls in lockstep. Students look up words, answer checkpoints, send private questions, and sketch. Teacher sees it all on a dashboard.
 
 Built the same way as Beau Monde! and Skyfray: self-hosted **PocketBase** app, plain HTML/CSS/JS, behind the existing Cloudflare Tunnel, accounts made by the teacher, student logins listed in the existing student login portal.
 
@@ -25,14 +25,14 @@ Built the same way as Beau Monde! and Skyfray: self-hosted **PocketBase** app, p
 
 **Core**
 - Upload PDF (also .txt and .docx later). Text is extracted in the teacher's browser (pdf.js), chapters auto-detected, split into passages, then reviewed and fixed on a review screen.
-- Live read mode: highlight follows teacher's pace. Student text auto-scrolls to keep the current word in view. Students cannot scroll away.
-- Teacher console: play/pause, WPM slider, tap a word to jump, release next passage, end session.
+- Live read mode: a **line-by-line highlight** (decided after Phase 1; not word-for-word) follows the teacher's pace. Student text auto-scrolls to keep the current line in view. Students cannot scroll away.
+- Teacher console: play/pause, WPM slider, tap a line to jump, release next passage, end session.
 - Student join: log in with username/password, then enter class code (or auto-join the active class).
 - **Projector view:** same page, large text, no controls. Good for the whole room and for any student without a device.
 
 **Audio**
 - **Kokoro TTS:** passages are pre-generated on the server GPU, saved as audio plus word timestamps, so highlighting matches exactly. Sub-day mode and "listen again" use this.
-- **Teacher recordings:** record in-app (or upload) per passage or chapter. A Whisper-based aligner (on the 3080) matches the recording to the known text and produces word timestamps.
+- **Teacher recordings:** record in-app (or upload) per passage or chapter. A Whisper-based aligner (on the 3080) matches the recording to the known text and produces word timestamps (only line-level accuracy is needed).
 - **DRM-free audiobooks** (LibriVox, DRM-free purchases): same aligner.
 - Playback: every student has headphones, so each Chromebook plays the audio itself, synced to the session clock, with highlight following. Teacher can also play to room speakers (students muted). Per-student volume and a "mute audio, text only" toggle.
 - Idea: **read live once, record it, align it** and reuse that recording on sub days, in your voice.
@@ -80,6 +80,7 @@ Chromebook (Chrome)  <--HTTPS/SSE-->  Cloudflare Tunnel  <-->  Home server (Win1
 ```
 
 - **Frontend:** `pb_public/` plain JS, no build step, runs on low-end Chromebooks.
+- **Highlight = whole line (decision, Dec 2026).** The session clock still gives a position in the passage (a word index), but each Chromebook highlights the whole *line* that position falls on. "Line" means a line as that screen wraps it, so the page measures where the words sit after layout and groups them into lines (re-done on resize or when the text size setting changes). Nothing about lines is stored on the server. Why: easier to follow at reading speed, forgiving of drift and of small alignment errors (so Whisper timestamps and ad-libs matter much less), and a bigger tap target for "jump here". Per-word timestamps are still kept in the audio table because they are cheap and give the position; the line is derived from them. Tap-a-word lookups are unchanged (Phase 3). Passages are whole chapters (one passage per chapter), so a session scrolls through a long text; releasing a "passage" releases a chapter.
 - **Sync model:** a `session` record holds `{passage, startWord, startedAt, wpm, paused, audioId}`. Clients compute the current word from the clock (`startWord + elapsed * wpm`, or the audio timestamp table). Small updates only, easy resync after reconnect. Server time offset measured on connect to handle clock drift.
 - **Passage gating:** PocketBase API rules plus a hook so students can only read the passage in the active session (and any the teacher marks as "read, visible in history"). Whole-book fetch is impossible from the student side.
 - **Audio sidecar:** small Python HTTP service on localhost, called by a hook or dev script. It runs as a background job queue: generate TTS (Kokoro, word timestamps), align a recording (Whisper/stable-ts forced alignment), and write results back as files plus a JSON timestamp table. Runs on the RTX 3080. Nothing runs live per student tap, everything is cached.
@@ -134,7 +135,7 @@ PocketBase collections:
 Project skeleton copied from the Skyfray layout. PocketBase, teacher signup, teacher-created student accounts, class and join code, tunnel hostname, test on a real school Chromebook (filter, SSE).
 
 **Phase 1: Text ingest** (BUILT and tested locally; deploy with `dev\update-server.ps1`, then try a real book)
-PDF or text upload in the browser (pdf.js self-hosted in `pb_public/vendor`), repeated page headers and page numbers removed, hyphenated line ends joined, chapters found ("Chapter N", number words, bare numbers, prologue/epilogue, Part dividers skipped, contents lines ignored, front/back matter unticked), passage splitter (one passage per chapter, or a word count the teacher types; cut at paragraph or sentence ends; "new passage starts here" between paragraphs; chapter headings with reading mistakes still found; the teacher can say what headings start with), review screen (edit, split, join, new chapter, delete, include/exclude), saved books (edit passage, rename chapter, details, delete). Teacher-only routes; students get nothing yet. **Scanned PDFs: BUILT** (needs `dev\install-ocr.ps1` once on the server). The page notices a scan, the PDF is sent to PocketBase (`/api/ra-ocr`), the OCR service reads it page by page (shows progress), the page collects the lines and builds chapters as for a text PDF, and the PDF is deleted the moment the result is collected (or after 6 hours). Own service, separate from the Phase 6 audio service. Not done: .docx.
+PDF or text upload in the browser (pdf.js self-hosted in `pb_public/vendor`), repeated page headers and page numbers removed, hyphenated line ends joined, chapters found ("Chapter N", number words, bare numbers, prologue/epilogue, Part dividers skipped, contents lines ignored, front/back matter unticked), passages are **whole chapters only** (decision: no word-count cutting; the old splitter code remains in `ingest.js` but the page no longer offers it); chapter headings with reading mistakes still found; "Part 1", "Part One" and "Part I" count as chapters when a book has no "Chapter N" headings; the teacher can say what headings start with; "New chapter starts here" between paragraphs; **AI clean-up of scans: BUILT** (Claude Haiku 5.5 via `pb_hooks/ai_lib.js`, key in `ai-key.txt`, run automatically after the OCR step when ticked, no per-change approval; only book text is sent; each corrected paragraph is only accepted if it stays close to the original, otherwise the original is kept), review screen (edit, join, new chapter, include/exclude), saved books (edit passage, rename chapter, details, delete). Teacher-only routes; students get nothing yet. **Scanned PDFs: BUILT** (needs `dev\install-ocr.ps1` once on the server). The page notices a scan, the PDF is sent to PocketBase (`/api/ra-ocr`), the OCR service reads it page by page (shows progress), the page collects the lines and builds chapters as for a text PDF, and the PDF is deleted the moment the result is collected (or after 6 hours). Own service, separate from the Phase 6 audio service. Not done: .docx.
 
 **Phase 2: Live read (MVP centerpiece)**
 Teacher console, synced highlight and scroll, WPM control, passage release and gating, projector view, accessibility settings.
