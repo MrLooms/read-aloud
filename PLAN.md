@@ -83,7 +83,7 @@ Chromebook (Chrome)  <--HTTPS/SSE-->  Cloudflare Tunnel  <-->  Home server (Win1
 - **Sync model:** a `session` record holds `{passage, startWord, startedAt, wpm, paused, audioId}`. Clients compute the current word from the clock (`startWord + elapsed * wpm`, or the audio timestamp table). Small updates only, easy resync after reconnect. Server time offset measured on connect to handle clock drift.
 - **Passage gating:** PocketBase API rules plus a hook so students can only read the passage in the active session (and any the teacher marks as "read, visible in history"). Whole-book fetch is impossible from the student side.
 - **Audio sidecar:** small Python HTTP service on localhost, called by a hook or dev script. It runs as a background job queue: generate TTS (Kokoro, word timestamps), align a recording (Whisper/stable-ts forced alignment), and write results back as files plus a JSON timestamp table. Runs on the RTX 3080. Nothing runs live per student tap, everything is cached.
-- **PDF ingest:** pdf.js in teacher's browser. Chapter detection by heading patterns ("Chapter N", roman numerals, large or centered runs) plus a review screen. Scanned PDFs have no text: detect and warn, then run local Tesseract OCR on the server sidecar (teacher reviews the result, since OCR errors would show in front of students).
+- **PDF ingest:** pdf.js in teacher's browser. Chapter detection by heading patterns ("Chapter N", roman numerals, large or centered runs) plus a review screen. Scanned PDFs have no text: the page notices, asks the teacher, and the PDF goes to a small OCR service on the server (`ocr/`, Node + tesseract.js, port 8095, localhost only, CPU not GPU). The teacher reviews the result, since OCR errors would show in front of students.
 - **TTS:** Kokoro for all English audio (book narration, vocab words, definitions), behind a small interface so another engine can be added later.
 - **Definitions:** bundled word list plus free dictionary API fallback, cached. AI-drafted kid-friendly definitions for teacher-approved vocab.
 - **Backups:** reuse `dev/backup-copy.ps1` pattern, nightly copy of `pb_data`.
@@ -134,7 +134,7 @@ PocketBase collections:
 Project skeleton copied from the Skyfray layout. PocketBase, teacher signup, teacher-created student accounts, class and join code, tunnel hostname, test on a real school Chromebook (filter, SSE).
 
 **Phase 1: Text ingest** (BUILT and tested locally; deploy with `dev\update-server.ps1`, then try a real book)
-PDF or text upload in the browser (pdf.js self-hosted in `pb_public/vendor`), repeated page headers and page numbers removed, hyphenated line ends joined, chapters found ("Chapter N", number words, bare numbers, prologue/epilogue, Part dividers skipped, contents lines ignored, front/back matter unticked), passage splitter (short/medium/long, cut at paragraph or sentence ends), review screen (edit, split, join, new chapter, delete, include/exclude), saved books (edit passage, rename chapter, details, delete). Teacher-only routes; students get nothing yet. Not done: scanned-PDF OCR (stretch, later), .docx.
+PDF or text upload in the browser (pdf.js self-hosted in `pb_public/vendor`), repeated page headers and page numbers removed, hyphenated line ends joined, chapters found ("Chapter N", number words, bare numbers, prologue/epilogue, Part dividers skipped, contents lines ignored, front/back matter unticked), passage splitter (short/medium/long, cut at paragraph or sentence ends), review screen (edit, split, join, new chapter, delete, include/exclude), saved books (edit passage, rename chapter, details, delete). Teacher-only routes; students get nothing yet. **Scanned PDFs: BUILT** (needs `dev\install-ocr.ps1` once on the server). The page notices a scan, the PDF is sent to PocketBase (`/api/ra-ocr`), the OCR service reads it page by page (shows progress), the page collects the lines and builds chapters as for a text PDF, and the PDF is deleted the moment the result is collected (or after 6 hours). Own service, separate from the Phase 6 audio service. Not done: .docx.
 
 **Phase 2: Live read (MVP centerpiece)**
 Teacher console, synced highlight and scroll, WPM control, passage release and gating, projector view, accessibility settings.
@@ -170,7 +170,7 @@ Per-class and per-student views, CSV/PDF export, optional Google export through 
 | Home server down during class | Restart script, health check, teacher can still read from the book. Consider a UPS. |
 | GPU shared with other projects | Sidecar queues jobs, runs only on demand, unloads models when idle. |
 | PDF chapter detection wrong on odd formatting | Review screen always shown. Manual split tool. |
-| Scanned PDFs without text | Detect and warn. OCR later. |
+| Scanned PDFs without text | Server OCR (Phase 1). Quality depends on the scan, so the review screen matters. |
 | Alignment errors on recordings (ad-libs, skipped words) | Teacher can fix timestamps on a review screen. Fall back to WPM pacing for that passage. |
 | Clock drift between devices | Server offset at connect, periodic resync. |
 | Student distraction (lookups, doodling) | Teacher toggles lookups and sketch off per passage. |
@@ -204,7 +204,7 @@ None blocking. Phase 6 needs an audio-sidecar decision, see section 3 addendum.
 - **Do not touch the working Skyfray voice service.** Read-Aloud gets its own small service, copied from the same pattern (`service.py` plus `store.py` queue and saved audio), on a new localhost-only port (**8093**, never exposed through the tunnel). PocketBase is its only caller, using a key file like `voice-key.txt`.
 - It reuses the existing Kokoro venv and downloaded model (no second 300 MB download), or its own venv if the two apps need different package versions.
 - Kokoro 0.9.x gives per-word timestamps for English voices, which drives the highlight when TTS audio plays.
-- Whisper (forced alignment for recordings and DRM-free audiobooks) and Tesseract (OCR) are new installs in the same service. One GPU, one job at a time, models unloaded when idle so Skyfray Listen still has the card.
+- Whisper (forced alignment for recordings and DRM-free audiobooks) is a new install in this service. (OCR turned out not to need it: it is its own small Node service, `ocr/`.) One GPU, one job at a time, models unloaded when idle so Skyfray Listen still has the card.
 - **Server health:** the Skyfray notes say the server had random restarts, bad downloads and a memory-test warning. Before installing anything new on it: MemTest86 four clean passes, a fresh backup, install outside class time. Same rules as `voice/README.md`.
 - **Headphones:** each student's Chromebook plays the passage audio itself, synced to the session clock (drift correction by nudging playback rate or seeking when off by more than ~150 ms). Room speakers become optional. Audio is fetched per passage and cached in the browser, so 30 devices do not stream live.
 

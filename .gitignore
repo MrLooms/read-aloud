@@ -27,3 +27,8 @@ books/
 # book files: never commit
 *.pdf
 *.epub
+
+# the secret shared with the scanned-book reader: never commit
+ocr-key.txt
+ocr/node_modules/
+ocr/jobs/

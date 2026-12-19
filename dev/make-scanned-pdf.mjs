@@ -1,0 +1,83 @@
+// Makes a SCANNED-looking PDF (each page is just a picture, no text), for trying server OCR.
+//   node dev/make-scanned-pdf.mjs [output.pdf] [paragraphsPerChapter]
+// Needs the OCR service's packages:  cd ocr && npm install
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import { story } from './sample-story.mjs';
+
+const require = createRequire(new URL('../ocr/package.json', import.meta.url));
+const { createCanvas } = require('@napi-rs/canvas');
+
+const out = process.argv[2] || 'sample-scan.pdf';
+const per = Number(process.argv[3]) || 9;
+const W = 1275, H = 1650, DPI = 150, PT = DPI / 72;       // 8.5 x 11 inches at 150 dpi
+const LEFT = 1 * DPI, RIGHT = W - 1 * DPI;
+
+const pages = [];
+let canvas, ctx, y;
+const newPage = () => {
+  canvas = createCanvas(W, H);
+  ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fbfaf5'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#111';
+  ctx.font = `${9 * PT}px "Times New Roman", serif`;
+  ctx.fillText('The Harbour Counters', LEFT, 80);
+  ctx.fillText(String(pages.length + 1), W / 2, H - 70);
+  y = 1.2 * DPI;
+  pages.push(canvas);
+};
+const font = (pt, bold) => { ctx.font = `${bold ? 'bold ' : ''}${pt * PT}px "Times New Roman", serif`; };
+const wrap = (text, pt) => {
+  font(pt);
+  const lines = []; let cur = '';
+  text.split(' ').forEach(w => { const t = cur ? cur + ' ' + w : w; if (ctx.measureText(t).width > RIGHT - LEFT - (lines.length ? 0 : 0.3 * DPI)) { lines.push(cur); cur = w; } else cur = t; });
+  if (cur) lines.push(cur);
+  return lines;
+};
+
+newPage();
+font(28, true); ctx.fillText('The Harbour Counters', LEFT, 500);
+font(14); ctx.fillText('a made-up story for testing', LEFT, 560);
+story(per).forEach((c, i) => {
+  newPage();
+  font(22, true); ctx.fillText('Chapter ' + (i + 1), LEFT, y + 40); y += 100;
+  font(18, true); ctx.fillText(c.title, LEFT, y); y += 70;
+  c.paragraphs.forEach(p => {
+    const lines = wrap(p, 12);
+    lines.forEach((l, k) => {
+      if (y > H - 1.2 * DPI) newPage();
+      font(12); ctx.fillText(l, LEFT + (k === 0 ? 0.3 * DPI : 0), y);
+      y += 12 * 1.35 * PT;
+    });
+  });
+});
+
+// each page becomes one JPEG picture inside a PDF page
+const parts = [];
+let length = 0;
+const push = (b) => { const buf = Buffer.isBuffer(b) ? b : Buffer.from(b, 'latin1'); parts.push(buf); length += buf.length; };
+const offsets = [];
+const obj = (n, body) => { offsets[n] = length; push(`${n} 0 obj\n`); push(body); push('\nendobj\n'); };
+push('%PDF-1.4\n');
+const kids = pages.map((_, i) => `${5 + i * 3} 0 R`).join(' ');
+obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+obj(2, `<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`);
+for (let i = 0; i < pages.length; i++) {
+  const jpeg = pages[i].toBuffer('image/jpeg', 80);
+  const page = 5 + i * 3, content = page + 1, image = page + 2;
+  obj(page, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /XObject << /Im0 ${image} 0 R >> >> /Contents ${content} 0 R >>`);
+  const draw = 'q 612 0 0 792 0 0 cm /Im0 Do Q';
+  obj(content, `<< /Length ${draw.length} >>\nstream\n${draw}\nendstream`);
+  offsets[image] = length;
+  push(`${image} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${W} /Height ${H} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`);
+  push(jpeg); push('\nendstream\nendobj\n');
+}
+const size = 5 + pages.length * 3;
+// objects 3 and 4 are unused: point them at an empty object so the table has no holes
+obj(3, 'null'); obj(4, 'null');
+const xref = length;
+let table = `xref\n0 ${size}\n0000000000 65535 f \n`;
+for (let n = 1; n < size; n++) table += String(offsets[n]).padStart(10, '0') + ' 00000 n \n';
+push(table + `trailer\n<< /Size ${size} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+fs.writeFileSync(out, Buffer.concat(parts));
+console.log('Wrote ' + out + ' (' + pages.length + ' picture pages, ' + Math.round(length / 1024) + ' KB)');

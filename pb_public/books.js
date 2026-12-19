@@ -45,7 +45,7 @@
       '<div class="msg">' + (message ? '<div class="error" role="alert">' + esc(message) + '</div>' : '') + '</div>' +
       '<p id="progress" class="muted" aria-live="polite"></p>' +
       '<p><button type="submit">Read the book</button></p></form>' +
-      '<div class="notice">Scanned books (pictures of pages) have no text to read yet. Use a PDF you can select text in, or a text file. Reading scans is planned for later.</div>');
+      '<div class="notice">Scanned books (pictures of pages) are read by the server, which takes a few minutes. A PDF with selectable text, or a text file, is much faster. A scan is only as good as its pages: crooked or faint pages may have mistakes to fix on the next screen.</div>');
   }
 
   async function readPdf(file) {
@@ -59,6 +59,18 @@
     } catch (e) {
       if (e && e.name === 'PasswordException') throw new Error('This PDF is locked with a password, so it cannot be read.');
       throw new Error('That file could not be read as a PDF.');
+    }
+    // Look at a few pages spread through the book. Pictures of pages have no text in them.
+    const sample = [];
+    for (let k = 0; k < 8; k++) sample.push(Math.min(doc.numPages, 1 + Math.floor((doc.numPages * k) / 8)));
+    let sampled = 0;
+    for (const n of Array.from(new Set(sample))) {
+      const content = await (await doc.getPage(n)).getTextContent();
+      sampled += Ingest.linesFromItems(content.items).reduce((t, l) => t + Ingest.words(l.text), 0);
+    }
+    if (sampled < 40) {
+      try { doc.destroy(); } catch (e) { /* done anyway */ }
+      return readOnServer(file);
     }
     const pages = [];
     let rawWords = 0;
@@ -74,6 +86,31 @@
     progress('Finding chapters…');
     const paras = Ingest.paragraphsFromPages(Ingest.stripRunning(pages));
     paras.info = { pages: count, rawWords: rawWords };
+    return paras;
+  }
+
+  // A scan (pictures of pages): the server reads the letters. The book is sent to this server only, and deleted from it when done.
+  async function readOnServer(file) {
+    const progress = text => { const box = document.getElementById('progress'); if (box) box.textContent = text; };
+    if (!confirm('This PDF is pictures of pages, so the letters have to be read by the server. That takes a few minutes for a whole book.\n\nThe file is sent to this server only, and deleted from it as soon as the text is ready. Continue?')) throw new Error('Cancelled. Nothing was sent.');
+    progress('Sending the book to the server…');
+    const form = new FormData();
+    form.append('file', file, file.name);
+    const sent = await Net.upload('/api/ra-ocr', form);
+    const started = Date.now();
+    for (;;) {
+      await new Promise(r => setTimeout(r, 2000));
+      const s = await Net.call('apiTeacherOcrStatus', sent.job);
+      if (s.state === 'failed') throw new Error(s.message || 'The server could not read that book.');
+      if (s.state === 'done') break;
+      if (s.state === 'queued') { progress('Waiting for the reader to be free…'); continue; }
+      const left = s.done > 0 ? Math.max(1, Math.round(((Date.now() - started) / s.done) * (s.pages - s.done) / 60000)) : 0;
+      progress('Reading page ' + s.done + ' of ' + (s.pages || '…') + (left ? ' (about ' + left + ' more minute' + (left === 1 ? '' : 's') + ')' : '') + '. Keep this page open.');
+    }
+    progress('Finding chapters…');
+    const got = await Net.call('apiTeacherOcrResult', sent.job);
+    const paras = Ingest.paragraphsFromPages(Ingest.stripRunning(got.pages));
+    paras.info = { pages: got.pages.length, rawWords: paras.reduce((t, p) => t + Ingest.words(p.t), 0) };
     return paras;
   }
 
@@ -93,7 +130,7 @@
     const total = paras.reduce((n, p) => n + Ingest.words(p.t), 0);
     if (total < MIN_WORDS) {
       const i = paras.info;
-      if (i && i.rawWords < MIN_WORDS) throw new Error('This PDF has ' + i.pages + ' pages but only ' + i.rawWords + ' words of real text. It is almost certainly a scan (pictures of pages), which cannot be read yet. Test: open the PDF and try to select a sentence with the mouse. If you cannot, it is a scan.');
+      if (i && i.rawWords < MIN_WORDS) throw new Error('This PDF has ' + i.pages + ' pages but only ' + i.rawWords + ' words of real text. It is probably a scan that could not be read. Please try again, or use a text version of the book.');
       throw new Error('Read ' + (i ? i.pages + ' pages and ' + i.rawWords + ' words' : 'the file') + ', but could not find ' + MIN_WORDS + ' words of story text. Please tell the developer about this file.');
     }
     const target = Number(val('#blen')) || 300;

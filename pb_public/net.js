@@ -54,6 +54,24 @@
     // Teacher sign-up with an invite code.
     signUp: (fields) => post('/api/ra-signup', fields, 20000),
 
+    // Sends a file (a FormData) with the sign-in. A big book can take minutes on a slow connection.
+    async upload(url, form) {
+      const abort = new AbortController();
+      const timer = setTimeout(() => abort.abort(), 10 * 60 * 1000);
+      let res, data;
+      try {
+        res = await fetch(url, { method: 'POST', headers: login ? { Authorization: login.token } : {}, body: form, signal: abort.signal });
+        data = await res.json().catch(() => null);
+      } catch (e) {
+        throw problem('The file could not be sent. Check the internet connection and try again.');
+      } finally {
+        clearTimeout(timer);
+      }
+      if (!data) throw problem(res.status === 413 ? 'That file is too big to send.' : 'The server is not answering. Please try again.', res.status);
+      if (!res.ok) throw problem(data.message || 'Something went wrong.', res.status);
+      return data;
+    },
+
     // Calls a function in pb_hooks/ra_lib.js.
     async call(name) {
       const args = Array.prototype.slice.call(arguments, 1);

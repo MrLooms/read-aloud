@@ -471,6 +471,12 @@ const API = {
     return true;
   },
 
+  /* ----- scanned books: the PDF is read by the OCR service (see ocr_lib.js) ----- */
+
+  apiTeacherOcrStatus: (ctx, job) => require(`${__hooks}/ocr_lib.js`).status(ctx, text(job)),
+  apiTeacherOcrResult: (ctx, job) => require(`${__hooks}/ocr_lib.js`).result(ctx, text(job)),
+  apiTeacherOcrCancel: (ctx, job) => require(`${__hooks}/ocr_lib.js`).cancel(ctx, text(job)),
+
   /* ----- owner ----- */
 
   apiOwnerAccounts: (ctx) => accounts(ctx),
@@ -538,7 +544,7 @@ const API = {
 };
 
 // Functions that only read, so they skip the all-at-once database step.
-const READ_ONLY = ['apiMe', 'apiTeacherDash', 'apiTeacherRoster', 'apiOwnerAccounts', 'apiTeacherBooks', 'apiTeacherBook'];
+const READ_ONLY = ['apiMe', 'apiTeacherDash', 'apiTeacherRoster', 'apiOwnerAccounts', 'apiTeacherBooks', 'apiTeacherBook', 'apiTeacherOcrStatus'];
 
 function reply(e, name, err) {
   if (err && err.userStatus) return e.json(err.userStatus, { message: err.message });

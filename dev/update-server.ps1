@@ -38,6 +38,13 @@ if ($connected) {
     Write-Host "2. This folder is not connected to GitHub, so the files here now are used."
 }
 
+# The scanned-book reader's packages, when the reader is installed (quick when nothing changed).
+if ($connected -and (Get-ScheduledTask -TaskName "ReadAloudOcr" -ErrorAction SilentlyContinue)) {
+    Push-Location (Join-Path $root "ocr")
+    try { npm.cmd install --omit=dev --no-audit --no-fund | Out-Null } finally { Pop-Location }
+    Write-Host "   Reader packages checked."
+}
+
 # 3 and 4. restart and check (stops only this folder's server)
 & (Join-Path $PSScriptRoot "restart-server.ps1")
 if ($LASTEXITCODE -ne 0) {

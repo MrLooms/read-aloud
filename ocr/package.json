@@ -1,0 +1,14 @@
+{
+  "name": "read-aloud-ocr",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Reads scanned books for Read-Aloud. Listens on 127.0.0.1 only; PocketBase is the only caller.",
+  "type": "module",
+  "scripts": { "start": "node server.mjs" },
+  "dependencies": {
+    "@napi-rs/canvas": "^0.1.65",
+    "@tesseract.js-data/eng": "^1.0.0",
+    "pdfjs-dist": "4.10.38",
+    "tesseract.js": "^6.0.0"
+  }
+}

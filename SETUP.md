@@ -77,6 +77,21 @@ Then add `READALOUD_KEY` = the contents of `portal-key.txt` to the portal's Scri
 - **Add a book:** teacher page, "My books", "Add a book". Choose a PDF or text file (or paste text) and pick a passage length. The file is read in your browser. Check the chapters (untick title pages and thank-yous), fix anything wrong with Edit, Split in two, Join with next and New chapter here, then press **Save book**. Scanned books (pictures of pages) cannot be read yet. Try it first with `node dev/make-sample-pdf.mjs sample.pdf` (an invented story).
 - **Fix a saved book:** open it from "My books" to edit a passage, rename a chapter, change the details, or delete the book.
 
+## Scanned books (one-time setup)
+
+A scanned book is a PDF made of pictures of pages. The server reads the letters (OCR). Set it up once, on the server computer, as administrator:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File dev\install-ocr.ps1
+```
+
+It needs Node.js (nodejs.org, LTS) and an internet connection for the first install (about 120 MB). It makes `ocr-key.txt` (a secret, never committed), installs the reader's packages, and makes a Windows task `ReadAloudOcr` that starts with the computer. The reader listens on port 8095 **on this computer only** and is never added to the Cloudflare tunnel.
+
+- A book of 300 pages takes roughly 5 to 15 minutes. The teacher keeps the page open and sees "Reading page X of Y".
+- The PDF is deleted from the server as soon as the teacher's page collects the text (and after 6 hours at the latest, if it never does).
+- Without this setup the upload screen says scanned books are not set up. Everything else works.
+- Try it without a real book: `node dev/make-scanned-pdf.mjs scan.pdf` makes a scanned-looking PDF of an invented story.
+
 ## Update the server
 
 Copy or pull the new files, then (as administrator):
@@ -96,11 +111,13 @@ The server makes a nightly backup at 3:00 AM into `pb_data\backups` (keeps 14). 
 - **Page will not load:** on the server, `Invoke-WebRequest http://127.0.0.1:8094/api/health`. If that fails, run `dev\restart-server.ps1` as administrator. If it works but the public address does not, check the Cloudflare Tunnel.
 - **"Cannot reach the server" only at school:** the district filter may be blocking the subdomain. Ask IT to allow `read.learningwithloomer.ca`.
 - **Update broke something:** the backup is in `pb_data\backups\before-update-*.zip`. Restore it from the PocketBase admin screen (`/_/`, Settings, Backups).
+- **"The scanned-book reader is not running":** open Task Scheduler and start `ReadAloudOcr`, or run `dev\restart-server.ps1`. Check `http://127.0.0.1:8095/health` on the server computer.
 - **Port in use:** another app is on 8094. Nothing was installed. Pick another port in `install-server.ps1`, `restart-server.ps1`, `update-server.ps1` and `server-setup.mjs`.
 
 ## Checks for whoever changes the code
 
 - `node dev/test-accounts.mjs` runs the account rules against a throwaway server (about 40 checks). Run it after every change to `pb_hooks` or `pb_migrations`.
+- `node dev/test-ocr.mjs` (after `cd ocr && npm install`) sends a scanned PDF through PocketBase and the reader and checks the chapters and wording that come out. About a minute.
 - `node dev/test-books.mjs` runs the book rules (who may see and change a book, limits, deleting), and `node dev/test-ingest.mjs` checks chapter detection and passage splitting. Neither touches real data.
 - `pb_public/vendor` holds pdf.js (Apache licence) so the PDF reader loads from this server, not an outside site. The files end in `.js` on purpose, so every web server sends them as JavaScript.
 - Never commit `pb_data`, passwords, student lists, `portal-key.txt`, `ai-key.txt` or anything in `books/`.
