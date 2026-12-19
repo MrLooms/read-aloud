@@ -1,5 +1,6 @@
 // Makes a SCANNED-looking PDF (each page is just a picture, no text), for trying server OCR.
-//   node dev/make-scanned-pdf.mjs [output.pdf] [paragraphsPerChapter]
+//   node dev/make-scanned-pdf.mjs [output.pdf] [paragraphsPerChapter] [poor]
+// "poor" makes a bad scan: low resolution, blur, crooked page, uneven shading, specks, heavy JPEG squeeze.
 // Needs the OCR service's packages:  cd ocr && npm install
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -10,6 +11,7 @@ const { createCanvas } = require('@napi-rs/canvas');
 
 const out = process.argv[2] || 'sample-scan.pdf';
 const per = Number(process.argv[3]) || 9;
+const poor = process.argv[4] === 'poor';
 const W = 1275, H = 1650, DPI = 150, PT = DPI / 72;       // 8.5 x 11 inches at 150 dpi
 const LEFT = 1 * DPI, RIGHT = W - 1 * DPI;
 
@@ -52,6 +54,33 @@ story(per).forEach((c, i) => {
   });
 });
 
+// A bad scan: smaller, soft, slightly crooked, shaded toward the spine, speckled, squeezed hard.
+let seed = 12345;
+const rand = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+const IMG_W = poor ? 900 : W, IMG_H = poor ? Math.round(900 * H / W) : H;
+function degrade(src, index) {
+  const out = createCanvas(IMG_W, IMG_H);
+  const c = out.getContext('2d');
+  c.fillStyle = '#e8e4d8'; c.fillRect(0, 0, IMG_W, IMG_H);
+  c.save();
+  c.translate(IMG_W / 2, IMG_H / 2); c.rotate((index % 2 ? 1 : -1) * 0.012 * (0.6 + rand())); c.translate(-IMG_W / 2, -IMG_H / 2);
+  c.filter = 'blur(0.7px)';
+  c.drawImage(src, 0, 0, IMG_W, IMG_H);
+  c.restore();
+  const shade = c.createLinearGradient(0, 0, IMG_W, 0);
+  shade.addColorStop(0, 'rgba(0,0,0,0.30)'); shade.addColorStop(0.25, 'rgba(0,0,0,0)'); shade.addColorStop(1, 'rgba(0,0,0,0.12)');
+  c.fillStyle = shade; c.fillRect(0, 0, IMG_W, IMG_H);
+  const img = c.getImageData(0, 0, IMG_W, IMG_H), d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const n = (rand() - 0.5) * 38;
+    d[i] = d[i] + n; d[i + 1] = d[i + 1] + n; d[i + 2] = d[i + 2] + n;
+  }
+  for (let k = 0; k < 900; k++) { const p = (Math.floor(rand() * IMG_H) * IMG_W + Math.floor(rand() * IMG_W)) * 4; d[p] = d[p + 1] = d[p + 2] = 40; }
+  c.putImageData(img, 0, 0);
+  return out;
+}
+if (poor) for (let i = 0; i < pages.length; i++) pages[i] = degrade(pages[i], i);
+
 // each page becomes one JPEG picture inside a PDF page
 const parts = [];
 let length = 0;
@@ -63,13 +92,13 @@ const kids = pages.map((_, i) => `${5 + i * 3} 0 R`).join(' ');
 obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
 obj(2, `<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`);
 for (let i = 0; i < pages.length; i++) {
-  const jpeg = pages[i].toBuffer('image/jpeg', 80);
+  const jpeg = pages[i].toBuffer('image/jpeg', poor ? 35 : 80);
   const page = 5 + i * 3, content = page + 1, image = page + 2;
   obj(page, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /XObject << /Im0 ${image} 0 R >> >> /Contents ${content} 0 R >>`);
   const draw = 'q 612 0 0 792 0 0 cm /Im0 Do Q';
   obj(content, `<< /Length ${draw.length} >>\nstream\n${draw}\nendstream`);
   offsets[image] = length;
-  push(`${image} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${W} /Height ${H} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`);
+  push(`${image} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${IMG_W} /Height ${IMG_H} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`);
   push(jpeg); push('\nendstream\nendobj\n');
 }
 const size = 5 + pages.length * 3;

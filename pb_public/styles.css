@@ -18,7 +18,7 @@ h3 { font-size: 1.1rem; margin: 16px 0 6px; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .row.space { justify-content: space-between; }
 label { display: block; font-weight: 600; margin: 12px 0 4px; }
-input[type=text], input[type=password], input[type=email], textarea, select {
+input[type=text], input[type=password], input[type=email], input[type=number], textarea, select {
   width: 100%; font: inherit; padding: 10px 12px; border: 2px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink);
 }
 textarea { min-height: 140px; }

@@ -10,7 +10,7 @@ const MAX_INVITES = 50;
 const MAX_BOOKS = 30;
 const MAX_CHAPTERS = 300;
 const MAX_PASSAGES = 3000;
-const MAX_PASSAGE_CHARS = 8000;
+const MAX_PASSAGE_CHARS = 150000;          // a whole long chapter
 const MAX_BOOK_WORDS = 400000;
 const INVITE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   // no letters and numbers that look alike
 // Small letters and numbers, leaving out ones that look alike on a printed card (0 and o, 1, l and i).

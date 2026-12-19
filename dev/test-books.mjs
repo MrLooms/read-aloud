@@ -65,8 +65,11 @@ try {
   check('a book needs a title', (await call(t1, 'apiTeacherSaveBook', { title: '  ' }, chapters)).status === 400);
   check('a book needs some text', (await call(t1, 'apiTeacherSaveBook', { title: 'X' }, [{ title: 'a', passages: ['  '] }])).status === 400);
   check('chapters must be a list', (await call(t1, 'apiTeacherSaveBook', { title: 'X' }, 'nope')).status === 400);
-  const huge = (await call(t1, 'apiTeacherSaveBook', { title: 'Huge' }, [{ title: 'a', passages: ['word '.repeat(2000)] }]));
+  const huge = (await call(t1, 'apiTeacherSaveBook', { title: 'Huge' }, [{ title: 'a', passages: ['word '.repeat(31000)] }]));
   check('a passage over the length limit is refused', huge.status === 400 && /too long/.test(huge.data.message), huge.data);
+  const whole = await call(t1, 'apiTeacherSaveBook', { title: 'Whole chapter' }, [{ title: 'a', passages: ['word '.repeat(15000)] }]);
+  check('a whole long chapter (75,000 letters) can be one passage', whole.status === 200 && whole.data.result.words === 15000, whole.data);
+  if (whole.status === 200) await call(t1, 'apiTeacherDeleteBook', whole.data.result.id, 'Whole chapter');
   const many = await call(t1, 'apiTeacherSaveBook', { title: 'Many' }, [{ title: 'a', passages: Array.from({ length: 3001 }, (_, i) => 'one two ' + i) }]);
   check('too many passages are refused', many.status === 400 && /too many passages/.test(many.data.message), many.data);
   check('nothing was saved by the refused books', (await call(t1, 'apiTeacherBooks')).data.result.length === 1);

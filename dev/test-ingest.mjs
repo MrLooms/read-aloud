@@ -128,5 +128,61 @@ const gutenberg = [
   check('PDF headings are found as chapters', found.found && found.chapters.length === 2, found.chapters.map(c => c.title));
 }
 
+/* ---------- Scans: headings with reading mistakes ---------- */
+{
+  const mangled = ['| Chaptcr 1', 'The Start', chapterBody(1, 3), 'CHAPTER Il', chapterBody(2, 3), 'Chapler 3: The Storm', chapterBody(3, 3), 'Chapter l2', chapterBody(4, 3), 'CHAPTER 1O', chapterBody(5, 3)].join('\n\n');
+  const found = Ingest.detectChapters(Ingest.paragraphsFromText(mangled));
+  const t = found.chapters.map(c => c.title);
+  check('headings with reading mistakes are still chapters', found.found && t.length === 5, t);
+  check('"Chaptcr 1" and its title line', t[0] === 'Chapter 1: The Start', t);
+  check('"Chapler 3: The Storm" keeps its title', t[2] === 'Chapter 3: The Storm', t);
+  check('"CHAPTER Il" is chapter II', /^Chapter II/.test(t[1]), t);
+  check('"Chapter l2" and "CHAPTER 1O" are 12 and 10', /^Chapter 12/.test(t[3]) && /^Chapter 10/.test(t[4]), t);
+  const bare = ['l', chapterBody(1, 3), 'Il', chapterBody(2, 3), 'lll', chapterBody(3, 3), 'IV', chapterBody(4, 3)].join('\n\n');
+  const b = Ingest.detectChapters(Ingest.paragraphsFromText(bare));
+  check('bare numbers l, Il, lll, IV are read as 1 to 4', b.found && b.chapters.map(c => c.title).join() === 'Chapter 1,Chapter 2,Chapter 3,Chapter 4', b.chapters.map(c => c.title));
+}
+
+{
+  const smudged = ['Chapter 1 | | Se', chapterBody(1, 3), 'Chapter 2', '~ ; EL', chapterBody(2, 3), 'Chapter 3 The Market', chapterBody(3, 3)].join('\n\n');
+  const t = Ingest.detectChapters(Ingest.paragraphsFromText(smudged)).chapters.map(c => c.title);
+  check('smudges after a chapter number are not used as the title', t.join('|') === 'Chapter 1|Chapter 2|Chapter 3: The Market', t);
+}
+
+/* ---------- The teacher says what chapter headings start with ---------- */
+{
+  const book = ['Day 1', chapterBody(1, 3), 'Day 2', chapterBody(2, 3), 'Day 3', chapterBody(3, 3)].join('\n\n');
+  const paras = Ingest.paragraphsFromText(book);
+  check('without help, "Day 1" headings are not found', !Ingest.detectChapters(paras).found);
+  const marked = Ingest.detectChapters(paras, 'day');
+  check('"Day" as the marker finds three chapters', marked.found && marked.chapters.length === 3 && marked.chapters[1].title === 'Day 2', marked.chapters.map(c => c.title));
+  const stars = Ingest.detectChapters(Ingest.paragraphsFromText(['***', chapterBody(1, 2), '***', chapterBody(2, 2), '***', chapterBody(3, 2)].join('\n\n')), '***');
+  check('"***" as the marker splits at the stars', stars.found && stars.chapters.length === 3, stars.chapters.map(c => c.title));
+  const fuzzy = Ingest.detectChapters(Ingest.paragraphsFromText(['Chaptcr 1', chapterBody(1, 2), 'Chaptcr 2', chapterBody(2, 2)].join('\n\n')), 'chapter');
+  check('the marker also forgives one reading mistake', fuzzy.chapters.length === 2, fuzzy.chapters.map(c => c.title));
+}
+
+/* ---------- Big type with no words in it ---------- */
+{
+  const paras = [];
+  const add = (t, big) => paras.push({ t: t, big: !!big });
+  add('The First Storm', true); add(paragraph(1, 5)); add(paragraph(9, 5));
+  add('A Quiet Morning', true); add(paragraph(2, 5)); add(paragraph(8, 5));
+  const found = Ingest.detectChapters(paras);
+  check('bigger lines are used as chapter titles when nothing else is found', found.found && found.chapters.map(c => c.title).join('|') === 'The First Storm|A Quiet Morning', found.chapters.map(c => c.title));
+}
+
+/* ---------- Passage size choices ---------- */
+{
+  const book = ['Chapter 1', chapterBody(1, 12), 'Chapter 2', chapterBody(2, 12)].join('\n\n');
+  const paras = Ingest.paragraphsFromText(book);
+  const whole = Ingest.buildDraft(paras, { target: 0 });
+  check('target 0 keeps every chapter in one piece', whole.chapters.length === 2 && whole.chapters.every(c => c.passages.length === 1), whole.chapters.map(c => c.passages.length));
+  check('whole chapters keep their paragraph breaks', whole.chapters[0].passages[0].split('\n\n').length === 12);
+  const custom = Ingest.buildDraft(paras, { target: 200 });
+  check('a custom word count is used', custom.chapters[0].passages.length > whole.chapters[0].passages.length && custom.chapters[0].passages.every(p => Ingest.words(p) <= 300), custom.chapters[0].passages.map(Ingest.words));
+  check('a bare number still works as the target', Ingest.buildDraft(paras, 200).chapters[0].passages.length === custom.chapters[0].passages.length);
+}
+
 console.log(failed ? '\n' + failed + ' check(s) failed' : '\nAll checks passed');
 process.exit(failed ? 1 : 0);

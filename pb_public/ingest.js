@@ -154,37 +154,106 @@
     return n;
   };
 
+  function editDistance(a, b) {
+    const prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      let diag = prev[0];
+      prev[0] = i;
+      for (let j = 1; j <= b.length; j++) {
+        const keep = prev[j];
+        prev[j] = Math.min(prev[j] + 1, prev[j - 1] + 1, diag + (a[i - 1] === b[j - 1] ? 0 : 1));
+        diag = keep;
+      }
+    }
+    return prev[b.length];
+  }
+
+  // Scanned books come out with small reading mistakes: "Chaptcr 3", "CHAPTER Il", "| Chapter l2". Put the heading words right
+  // before looking for chapters. (Only the first two words are touched, and only when they are close to what a heading looks like.)
+  function fixHeading(t) {
+    const line = t.replace(/^[^A-Za-z0-9]+/, '').replace(/\s+/g, ' ').trim();
+    const parts = line.split(' ');
+    const first = parts[0].replace(/[^A-Za-z]/g, '').toLowerCase();
+    if (parts.length > 1 && first.length >= 5 && first !== 'chapter' && editDistance(first, 'chapter') <= 2 && /^[A-Za-z]+$/.test(parts[0])) parts[0] = 'Chapter';
+    if (parts.length > 1 && /^(chapter|part|book|section)$/i.test(parts[0])) {
+      const m = /^([0-9OolI|!]{1,3})([.:)]*)$/.exec(parts[1]);
+      if (m && /[0-9]/.test(m[1])) parts[1] = m[1].replace(/[Oo]/g, '0').replace(/[lI|!]/g, '1') + m[2];
+      else if (m && /^[Il|!]{1,3}$/.test(m[1])) parts[1] = m[1].replace(/[l|!]/g, 'I') + m[2];     // "Il" is II
+    }
+    return parts.join(' ');
+  }
+
+  // A heading number as OCR may have mangled it: "l", "Il", "I2", "1O". Returns the number, or 0 if it is not a number.
+  function bareNumber(t) {
+    const line = t.trim().replace(/\.$/, '');
+    if (/^\d{1,3}$/.test(line)) return Number(line);
+    if (/^[0-9OolI|!]{1,3}$/.test(line) && /[0-9]/.test(line)) return Number(line.replace(/[Oo]/g, '0').replace(/[lI|!]/g, '1'));
+    if (/^[IVXLC]{1,6}$/.test(line)) return numberOf(line);
+    if (/^[Il|!]{1,3}$/.test(line)) return line.length;               // "ll" is II
+    return 0;
+  }
+
+  // A line of stray marks and single letters is a smudge read as text, not a title.
+  function looksLikeTitle(t) {
+    const line = String(t || '').trim();
+    if (!line) return false;
+    const letters = (line.match(/[A-Za-z]/g) || []).length;
+    if (letters < 3 || letters < line.replace(/\s/g, '').length * 0.85) return false;
+    if (/(^|\s)[^A-Za-z0-9\s]+(\s|$)/.test(line)) return false;
+    return line.split(/\s+/).some(w => w.replace(/[^A-Za-z]/g, '').length >= 3);
+  }
+
   // A short line right after "Chapter 3" is usually its title ("The Boy Who Lived"), not story text.
   function titleAfter(paras, i) {
     const next = paras[i + 1];
     if (!next || next.t.length > 80) return '';
+    if (!looksLikeTitle(next.t)) return '';
     const n = words(next.t);
     if (next.big ? n <= 12 : (n <= 8 && !/[.!?,;:"“‘'—-]$/.test(next.t) && !/^["“‘']/.test(next.t))) return next.t;
     return '';
   }
 
   // paras: [{ t, big }] -> { found, chapters: [{ title, include, paras: [string] }] }
-  function detectChapters(paras) {
-    const hits = { chapter: [], divider: [], bare: [], special: [], matter: [] };
+  // marker (optional): what the teacher says every chapter heading starts with, for books where the automatic search misses them.
+  function detectChapters(paras, marker) {
+    const hits = { chapter: [], divider: [], bare: [], special: [], matter: [], marked: [] };
+    const wanted = String(marker || '').trim().toLowerCase();
     paras.forEach((p, i) => {
-      const t = p.t.trim();
-      if (!t || t.length > 100) return;
+      const raw = p.t.trim();
+      if (!raw || raw.length > 100) return;
+      const t = fixHeading(raw);
+      if (wanted) {
+        const plain = raw.replace(/^[^A-Za-z0-9*#=~-]+/, '').toLowerCase();
+        const lead = plain.slice(0, wanted.length);
+        if (plain.startsWith(wanted) || (wanted.length >= 5 && /^[a-z]+$/.test(wanted) && editDistance(lead, wanted) <= 1)) {
+          hits.marked.push({ i: i, label: cap(raw.replace(/^[^A-Za-z0-9*#=~-]+/, '')), rest: '' });
+          return;
+        }
+      }
       let m = LABELLED.exec(t);
       if (m) { (/^chapter$/i.test(m[1]) ? hits.chapter : hits.divider).push({ i: i, label: cap(m[1].toLowerCase()) + ' ' + m[2].replace(/^[a-z]/, c => c.toUpperCase()), rest: m[3].replace(/[\s.·…]+\d+$/, '').trim() }); return; }
       m = SPECIAL.exec(t);
       if (m) { hits.special.push({ i: i, label: cap(m[1].toLowerCase()), rest: m[2].replace(/[\s.·…]+\d+$/, '').trim() }); return; }
       if (MATTER.test(t)) { hits.matter.push({ i: i, label: cap(t), rest: '' }); return; }
-      m = BARE.exec(t);
-      if (m) hits.bare.push({ i: i, label: 'Chapter ' + numberOf(m[1]), rest: '', n: numberOf(m[1]) });
+      const bare = bareNumber(raw);
+      if (bare) hits.bare.push({ i: i, label: 'Chapter ' + bare, rest: '', n: bare });
     });
 
-    let main = hits.chapter;
-    let dividers = hits.divider;
-    if (!main.length && hits.divider.length >= 2) { main = hits.divider; dividers = []; }
-    if (!main.length && hits.bare.length >= 3) {
+    // the teacher's marker adds to what is found by itself (a heading with a mangled first letter still counts)
+    let main = wanted ? hits.marked.concat(hits.chapter.filter(c => !hits.marked.some(m => m.i === c.i))).sort((x, y) => x.i - y.i) : hits.chapter;
+    let dividers = wanted ? [] : hits.divider;
+    if (!wanted && !main.length && hits.divider.length >= 2) { main = hits.divider; dividers = []; }
+    if (!wanted && !main.length && hits.bare.length >= 3) {
       let up = 0;
       for (let k = 1; k < hits.bare.length; k++) if (hits.bare[k].n > hits.bare[k - 1].n) up++;
       if (up / (hits.bare.length - 1) >= 0.7) main = hits.bare;
+    }
+    // No headings with words in them: a few short lines set in bigger type than the story are probably chapter titles.
+    if (!wanted && !main.length) {
+      const big = paras.map((p, i) => ({ i: i, p: p })).filter(x => x.p.big && x.p.t.trim().length <= 70 && words(x.p.t) <= 10 && !MATTER.test(x.p.t.trim()));
+      const seen = {};
+      const distinct = big.filter(x => { const k = x.p.t.trim().toLowerCase(); return seen[k] ? false : (seen[k] = true); });
+      if (distinct.length >= 2 && distinct.length === big.length) main = distinct.map(x => ({ i: x.i, label: cap(x.p.t.trim()), rest: '' }));
     }
     let heads = main.slice();
     if (heads.length || hits.special.length >= 2) heads = heads.concat(hits.special);
@@ -204,6 +273,7 @@
         const title = titleAfter(paras, h.i);
         if (title && !heads.some(o => o.i === h.i + 1) && !skip[h.i + 1]) { h.rest = title; h.start = h.i + 2; }
       }
+      if (h.rest && !looksLikeTitle(h.rest)) h.rest = '';
       h.title = h.rest ? h.label + ': ' + h.rest : h.label;
     });
     heads.forEach((h, k) => {
@@ -263,7 +333,9 @@
   }
 
   function splitPassages(paras, target) {
-    target = Math.max(60, Number(target) || 300);
+    // target 0 (or less) means keep each chapter whole
+    if (!(Number(target) > 0)) { const all = paras.map(p => p.trim()).filter(Boolean); return all.length ? [all.join('\n\n')] : []; }
+    target = Math.max(60, Number(target));
     const out = [];
     let cur = null;
     const put = u => { cur = cur ? { t: cur.t + (u.cont ? ' ' : '\n\n') + u.t, n: cur.n + words(u.t) } : { t: u.t, n: words(u.t) }; };
@@ -297,8 +369,11 @@
     return cut(text.split(/\n\n/), '\n\n') || cut(sentencesOf(text), ' ');
   }
 
-  function buildDraft(paras, target) {
-    const found = detectChapters(paras);
+  // options: { target: words per passage (0 = whole chapters), marker: what chapter headings start with (optional) }. A bare number is the target.
+  function buildDraft(paras, options) {
+    const o = typeof options === 'object' && options ? options : { target: options };
+    const target = o.target === undefined ? 300 : Number(o.target);
+    const found = detectChapters(paras, o.marker);
     return {
       found: found.found,
       chapters: found.chapters.map(c => ({ title: c.title, include: c.include, passages: splitPassages(c.paras, target) })),

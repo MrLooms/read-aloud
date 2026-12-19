@@ -4,12 +4,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { createRequire } from 'node:module';
 import { createWorker } from 'tesseract.js';
+import { cleanPage } from './preprocess.mjs';
 
 const require = createRequire(import.meta.url);
 const eng = require('@tesseract.js-data/eng');            // the English model comes with the package: nothing is downloaded
 
-const DPI = 200;                                          // how sharply pages are drawn for reading
-const MAX_SIDE = 3000;                                    // never draw a page bigger than this many pixels
+const DPI = Number(process.env.OCR_DPI) || 300;           // how sharply pages are drawn for reading
+const CLEAN = process.env.OCR_CLEAN !== '0';              // straighten and clean the picture first
+const MIN_WORD = Number(process.env.OCR_WORD_CONF || 45); // words the reader is less sure of than this are dropped
+const MAX_SIDE = 3600;                                    // never draw a page bigger than this many pixels
 export const MAX_PAGES = 1500;
 
 let pdfjsPromise = null;
@@ -17,17 +20,22 @@ const loadPdfjs = () => (pdfjsPromise = pdfjsPromise || import('pdfjs-dist/legac
 
 // tesseract.js (version 6) gives blocks > paragraphs > lines > words.
 export function linesFromBlocks(blocks, pageHeight) {
+  const heights = [];
+  (blocks || []).forEach(b => (b.paragraphs || []).forEach(p => (p.lines || []).forEach(l => (l.words || []).forEach(w => { if (w.bbox) heights.push(w.bbox.y1 - w.bbox.y0); }))));
+  heights.sort((a, b) => a - b);
+  const usual = heights.length ? heights[Math.floor(heights.length / 2)] : 0;
   const out = [];
   (blocks || []).forEach(block => (block.paragraphs || []).forEach(para => (para.lines || []).forEach(line => {
-    const text = String(line.text || '').replace(/\s+/g, ' ').trim();
-    if (!text || !/[A-Za-z0-9]/.test(text) || !line.bbox) return;
-    const words = (line.words || []).filter(w => w.bbox);
+    if (!line.bbox) return;
+    // words the reader is unsure about are usually specks and shadows, not print (but a big heading word is kept)
+    const words = (line.words || []).filter(w => w.bbox && String(w.text || '').trim() && ((w.confidence || 0) >= MIN_WORD || w.bbox.y1 - w.bbox.y0 >= usual * 1.3));
+    const text = (line.words && line.words.length ? words.map(w => w.text.trim()).join(' ') : String(line.text || '')).replace(/\s+/g, ' ').trim();
+    if (!text || !/[A-Za-z0-9]/.test(text)) return;
     const confidence = words.length ? words.reduce((n, w) => n + (w.confidence || 0), 0) / words.length : line.confidence || 0;
-    // specks and page edges come out as a few strange letters with low confidence
     if (confidence < 40 && text.length < 6) return;
-    // the tallest word tells the type size (a heading is clearly bigger than the story text)
+    const box = words.length ? { x0: Math.min.apply(null, words.map(w => w.bbox.x0)), x1: Math.max.apply(null, words.map(w => w.bbox.x1)) } : { x0: line.bbox.x0, x1: line.bbox.x1 };
     const size = words.length ? Math.max.apply(null, words.map(w => w.bbox.y1 - w.bbox.y0)) : line.bbox.y1 - line.bbox.y0;
-    out.push({ text: text, x: line.bbox.x0, end: line.bbox.x1, y: pageHeight - line.bbox.y1, size: size });
+    out.push({ text: text, x: box.x0, end: box.x1, y: pageHeight - line.bbox.y1, size: size });
   })));
   out.sort((a, b) => b.y - a.y);
   return out;
@@ -64,7 +72,8 @@ export async function ocrPdf(file, options) {
         const factory = doc.canvasFactory;
         const target = factory.create(Math.ceil(viewport.width), Math.ceil(viewport.height));
         await page.render({ canvasContext: target.context, viewport: viewport }).promise;
-        const png = target.canvas.toBuffer('image/png');
+        const cleaned = CLEAN ? cleanPage(target.canvas, scale) : { canvas: target.canvas };
+        const png = cleaned.canvas.toBuffer('image/png');
         const height = Math.ceil(viewport.height);
         factory.destroy(target);
         page.cleanup();

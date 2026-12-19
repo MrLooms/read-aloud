@@ -74,7 +74,7 @@ node dev/make-portal-key.mjs
 
 Then add `READALOUD_KEY` = the contents of `portal-key.txt` to the portal's Script Properties, and have it call `POST /api/portal/reset-password` with header `X-Portal-Key`. Without `portal-key.txt` the route is off. Never put the key in the Sheet or in git. (The portal's Apps Script needs a small addition for this app, like the ones for Beau Monde! and Skyfray. That is not done yet.)
 
-- **Add a book:** teacher page, "My books", "Add a book". Choose a PDF or text file (or paste text) and pick a passage length. The file is read in your browser. Check the chapters (untick title pages and thank-yous), fix anything wrong with Edit, Split in two, Join with next and New chapter here, then press **Save book**. Scanned books (pictures of pages) cannot be read yet. Try it first with `node dev/make-sample-pdf.mjs sample.pdf` (an invented story).
+- **Add a book:** teacher page, "My books", "Add a book". Choose a PDF or text file (or paste text). Decide how to cut it: **one passage for each chapter**, or pieces of about a number of words you type. If your book marks chapters in an unusual way, type how a heading starts (for example `Day`). The file is read in your browser. Check the chapters (untick title pages and thank-yous). Fix anything wrong with Edit (typos are underlined), Split in two, Join with next, New chapter here, or open a passage and press "New passage starts here" between two paragraphs. "Find chapters and cut again" repeats the search with new settings. Then press **Save book**. Scanned books (pictures of pages) cannot be read yet. Try it first with `node dev/make-sample-pdf.mjs sample.pdf` (an invented story).
 - **Fix a saved book:** open it from "My books" to edit a passage, rename a chapter, change the details, or delete the book.
 
 ## Scanned books (one-time setup)
@@ -87,6 +87,7 @@ powershell -ExecutionPolicy Bypass -File dev\install-ocr.ps1
 
 It needs Node.js (nodejs.org, LTS) and an internet connection for the first install (about 120 MB). It makes `ocr-key.txt` (a secret, never committed), installs the reader's packages, and makes a Windows task `ReadAloudOcr` that starts with the computer. The reader listens on port 8095 **on this computer only** and is never added to the Cloudflare tunnel.
 
+- Poor scans make mistakes (wrong letters, missing commas). The reader straightens the page, evens out shading and drops words it is unsure of, which cuts the junk a lot, but it cannot invent detail that is not in the picture. Underlined words in the Edit box are the quick way to find the typos. A cleaner scan (or a text version of the book) always reads better.
 - A book of 300 pages takes roughly 5 to 15 minutes. The teacher keeps the page open and sees "Reading page X of Y".
 - The PDF is deleted from the server as soon as the teacher's page collects the text (and after 6 hours at the latest, if it never does).
 - Without this setup the upload screen says scanned books are not set up. Everything else works.
