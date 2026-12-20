@@ -62,3 +62,33 @@ label.check input { width: 22px; height: 22px; }
   .login-card { border: 1px dashed #000; padding: 10px 14px; margin: 0 0 10px; page-break-inside: avoid; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* ---------- the reading screen ---------- */
+.page.wide { max-width: 1100px; }
+.reader { --rbg: #fff; --rink: #1d2433; --rhl: #ffe58a; --rhlink: #1d2433; --rsize: 1.3rem; --rline: 1.7; --rletter: 0em; --rfont: system-ui, sans-serif;
+  background: var(--rbg); color: var(--rink); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 22px 40vh; margin: 12px 0; position: relative; }
+.rtext { max-width: 44em; margin: 0 auto; font: var(--rsize)/var(--rline) var(--rfont); letter-spacing: var(--rletter); }
+.rtext p { margin: 0 0 1em; }
+.reader.nocopy { -webkit-user-select: none; user-select: none; }
+.w.hl { background: var(--rhl); color: var(--rhlink); }
+.w.hl-first { border-radius: 6px 0 0 6px; padding-left: 4px; margin-left: -4px; }
+.w.hl-last { border-radius: 0 6px 6px 0; }
+.reader[data-hl=underline] .w.hl { background: none; color: inherit; text-decoration: underline 4px var(--rhl); text-underline-offset: 6px; }
+.reader[data-hl=bar] .w.hl { background: none; color: inherit; box-shadow: -8px 0 0 var(--rhl); }
+.backlive { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 5; box-shadow: 0 2px 10px rgba(0,0,0,.3); }
+.backlive[hidden] { display: none; }
+.prefs { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 14px; margin: 8px 0; }
+.prefs summary { cursor: pointer; font-weight: 600; min-height: 36px; display: flex; align-items: center; }
+.prefgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 4px 14px; padding-bottom: 8px; }
+.livestate { font-weight: 600; }
+label.inline { display: inline; margin: 0 6px 0 0; }
+.wpm { min-width: 7.5em; text-align: center; font-weight: 600; }
+.consolebar { position: sticky; top: 0; z-index: 4; }
+body.reader-dark { background: #0d0e11; }
+.projbar { position: fixed; top: 10px; right: 10px; z-index: 20; opacity: .35; transition: opacity .2s; display: flex; gap: 8px; }
+.projbar:hover, .projbar:focus-within { opacity: 1; }
+body.projector .topbar, body.projector .consolebar, body.projector .prefs, body.projector #liveconsole > h1, body.projector #liveconsole > p, body.projector .skip { display: none; }
+body.projector .page { max-width: none; padding: 0; }
+body.projector .reader { border: none; border-radius: 0; min-height: 100vh; }
+body.projector .rtext { max-width: 38em; font-size: calc(var(--rsize) * 1.5); }
+@media (prefers-reduced-motion: reduce) { .projbar { transition: none; } }

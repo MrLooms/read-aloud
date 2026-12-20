@@ -81,6 +81,10 @@ Then add `READALOUD_KEY` = the contents of `portal-key.txt` to the portal's Scri
 
 On the server: `powershell -ExecutionPolicy Bypass -File dev\check-server.ps1` lists what is running and which keys are in place, and changes nothing. Add `-TestAi` to also make one tiny real call to the AI (about a hundredth of a cent) and confirm the key works.
 
+## Reading together (live read)
+
+On a class page, **Reading together**: choose a book and chapter, **Start reading**. The console has Play/Pause (also the space bar), speed in words a minute, "click a line to move the class there", release another chapter (tick "Keep earlier chapters open" so students can look back), **Projector view** (big text, Esc to leave) and End. Students' Chromebooks switch to the reading by themselves (they ask the server every 2 seconds) and highlight the line the class is on; scrolling away shows "Back to where the class is". Each person has their own Reading settings (size, font, spacing, colours, highlight, scrolling), saved on that device. Students receive only the released chapter, never the book. This needs the new `sessions` table: run `dev\update-server.ps1` as usual (migrations run on restart).
+
 ## Books with a contents list and no printed headings (text PDFs)
 
 Some books print their Part and chapter titles as pictures, so the PDF's text has no headings at all. If the PDF has a contents list near the front (a run of short title lines, with "Part 1: ..." or "Epilogue" entries) and a **blank page before each Part**, the page uses those instead of searching for headings: the n-th contents entry for a Part is matched to the n-th blank divider page, and each chapter is matched to the pages that start lower down than usual (room for a title picture) when their count agrees with the contents list. The review screen says what it matched. "How to split the book" chooses **one passage for each Part** (default) or **for each chapter** (titles come from the contents list), or falls back to searching the text. Author's note, acknowledgements and similar are separate unticked pieces. This is tried first for any text PDF; if the book is not shaped this way it is skipped and the AI or built-in search is used. It uses no AI and sends nothing anywhere. It matched all 19 parts and 108 chapters of the first book it was tried on.
@@ -139,7 +143,7 @@ The server makes a nightly backup at 3:00 AM into `pb_data\backups` (keeps 14). 
 ## Checks for whoever changes the code
 
 - `node dev/test-accounts.mjs` runs the account rules against a throwaway server (about 40 checks). Run it after every change to `pb_hooks` or `pb_migrations`.
-- `node dev/test-vision.mjs` checks reading pages by sight against a pretend AI. `node dev/test-ai.mjs` checks the AI clean-up against a pretend AI (no key or cost). `node dev/test-ocr.mjs` (after `cd ocr && npm install`) sends a scanned PDF through PocketBase and the reader and checks the chapters and wording that come out. About a minute.
+- `node dev/test-live.mjs` checks the live read: who may start it, what students may see, the clock, releasing chapters. `node dev/test-vision.mjs` checks reading pages by sight against a pretend AI. `node dev/test-ai.mjs` checks the AI clean-up against a pretend AI (no key or cost). `node dev/test-ocr.mjs` (after `cd ocr && npm install`) sends a scanned PDF through PocketBase and the reader and checks the chapters and wording that come out. About a minute.
 - `node dev/test-books.mjs` runs the book rules (who may see and change a book, limits, deleting), and `node dev/test-ingest.mjs` checks chapter detection and passage splitting. Neither touches real data.
 - `pb_public/vendor` holds pdf.js (Apache licence) so the PDF reader loads from this server, not an outside site. The files end in `.js` on purpose, so every web server sends them as JavaScript.
 - Never commit `pb_data`, passwords, student lists, `portal-key.txt`, `ai-key.txt` or anything in `books/`.

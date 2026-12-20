@@ -56,7 +56,7 @@
     if (me.mustChange) return viewChoosePassword(me);
     page(top(me.name) + '<h1>Hello, ' + esc(me.name) + '</h1>' +
       (me.className ? '<div class="card"><p>Your class: <strong>' + esc(me.className) + '</strong></p>' +
-        '<p class="muted">When your teacher starts reading, the story will appear here.</p></div>'
+        '<p class="muted">When your teacher starts reading, the story will appear here by itself. Keep this page open.</p><span id="livemark" hidden></span></div>'
         : '<div class="card"><p>You are not in a class right now.</p></div>') +
       '<div class="card"><h2>' + (me.className ? 'Join a different class' : 'Join a class') + '</h2>' +
       '<form id="join"><label for="code">Class code from your teacher</label><input id="code" type="text" autocapitalize="characters" maxlength="8" autocomplete="off">' +
@@ -64,6 +64,7 @@
       '<div class="card"><h2>Change my password</h2><form id="change"><label for="cur">Current password</label><input id="cur" type="password" autocomplete="current-password" required>' +
       '<label for="new">New password</label><input id="new" type="password" autocomplete="new-password" required>' +
       '<div id="msg2"></div><p><button type="submit">Change password</button></p></form></div>');
+    if (me.className) Live.watch();
   }
 
   function viewChoosePassword(me) {
@@ -96,6 +97,7 @@
   async function viewClass(id, logins) {
     let r;
     try { r = await Net.call('apiTeacherRoster', id); } catch (e) { return viewTeacher(); }
+    const liveCard = await Live.cardHtml(id);
     const loginCards = logins ? '<div class="print-only">' + logins.map(l => '<div class="login-card"><strong>' + esc(l.name) + '</strong> &middot; ' + esc(l.className) +
       '<br>Website: ' + esc(location.host) + '<br>Username: <b>' + esc(l.username) + '</b> &nbsp; One-time password: <b>' + esc(l.password) + '</b></div>').join('') + '</div>' : '';
     page(top('', '<button class="secondary" data-act="home">All classes</button>') +
@@ -107,6 +109,7 @@
         '<div class="row"><button data-act="print">Print login cards</button></div>' +
         '<table><thead><tr><th>Name</th><th>Username</th><th>One-time password</th></tr></thead><tbody>' +
         logins.map(l => '<tr><td>' + esc(l.name) + '</td><td><code>' + esc(l.username) + '</code></td><td><code>' + esc(l.password) + '</code></td></tr>').join('') + '</tbody></table></div>' : '') +
+      liveCard +
       '<h2>Students (' + r.students.length + ')</h2>' +
       (r.students.length ? '<div class="card"><table><thead><tr><th>Name</th><th>Username</th><th>Status</th><th></th></tr></thead><tbody>' +
         r.students.map(s => '<tr><td>' + esc(s.name) + '</td><td><code>' + esc(s.username) + '</code></td><td>' + (s.waiting ? '<span class="muted">has not signed in yet</span>' : '<span class="good">ready</span>') + '</td>' +
@@ -143,7 +146,7 @@
 
   const home = () => (Net.role() === 'teacher' ? viewTeacher() : viewStudent());
   // what books.js (and later screens) borrow from this file
-  window.RA = { esc: esc, $: $, val: val, page: page, top: top, home: home };
+  window.RA = { esc: esc, $: $, val: val, page: page, top: top, home: home, viewClass: id => viewClass(id) };
 
   app.addEventListener('click', async ev => {
     const b = ev.target.closest('[data-act]');
@@ -151,6 +154,7 @@
     const act = b.dataset.act, id = b.dataset.id;
     try {
       if (window.Books && Books.acts[act]) { await Books.acts[act](b); return; }
+      if (window.Live && Live.acts[act]) { await Live.acts[act](b); return; }
       if (act === 'who') { state.who = b.dataset.who; return viewLogin(); }
       if (act === 'signup') { state.signup = true; return viewSignup(); }
       if (act === 'back') { state.signup = false; return viewLogin(); }
@@ -188,6 +192,7 @@
     try {
       await busy(btn, async () => {
         if (window.Books && Books.forms[f]) return Books.forms[f](ev.target, btn);
+        if (window.Live && Live.forms[f]) return Live.forms[f](ev.target, btn);
         if (f === 'login') {
           await Net.signIn(state.who, val('#user'), val('#pw'));
           return home();

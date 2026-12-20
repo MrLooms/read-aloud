@@ -550,7 +550,10 @@ const API = {
 };
 
 // Functions that only read, so they skip the all-at-once database step.
-const READ_ONLY = ['apiMe', 'apiTeacherDash', 'apiTeacherRoster', 'apiOwnerAccounts', 'apiTeacherBooks', 'apiTeacherBook', 'apiTeacherOcrStatus', 'apiTeacherAiReady', 'apiTeacherAiTidy', 'apiTeacherAiChapters'];
+// Phase 2 (live read) functions live in live_lib.js. They are loaded inside the handler, since hooks cannot see top-level variables.
+const LIVE_NAMES = ['apiTeacherChapterList', 'apiTeacherStartSession', 'apiTeacherSession', 'apiTeacherSessionControl', 'apiStudentSession', 'apiStudentChapter'];
+LIVE_NAMES.forEach(name => { API[name] = function () { return require(`${__hooks}/live_lib.js`).API[name].apply(null, arguments); }; });
+const READ_ONLY = ['apiTeacherChapterList', 'apiTeacherSession', 'apiStudentSession', 'apiStudentChapter', 'apiMe', 'apiTeacherDash', 'apiTeacherRoster', 'apiOwnerAccounts', 'apiTeacherBooks', 'apiTeacherBook', 'apiTeacherOcrStatus', 'apiTeacherAiReady', 'apiTeacherAiTidy', 'apiTeacherAiChapters'];
 
 function reply(e, name, err) {
   if (err && err.userStatus) return e.json(err.userStatus, { message: err.message });

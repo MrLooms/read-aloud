@@ -57,6 +57,8 @@ const must = async (name, ...args) => {
 };
 const cls = await must('apiTeacherAddClass', 'Demo 6A');
 const logins = await must('apiTeacherAddStudents', cls.id, 'Test Ann\nTest Bo');
+const { paragraph } = await import('./sample-story.mjs');
+await must('apiTeacherSaveBook', { title: 'The Harbour Book (made up)', author: 'Demo' }, [1, 2, 3].map(c => ({ title: 'Chapter ' + c, passages: Array.from({ length: 8 }, (_, k) => paragraph(c * 10 + k)).join('\n\n').split('\u0000') })));
 console.log('Demo server ready on ' + srv.base + '   (class code ' + cls.code + ')');
 logins.forEach(l => console.log(l.name + ': ' + l.username + ' / ' + l.password + '   (one-time password: you choose a new one at first sign in)'));
 if (!haveOcr) console.log('(Scanned books are off in this demo: run  cd ocr && npm install  first.)');
