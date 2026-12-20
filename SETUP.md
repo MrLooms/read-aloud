@@ -77,6 +77,10 @@ Then add `READALOUD_KEY` = the contents of `portal-key.txt` to the portal's Scri
 - **Add a book:** teacher page, "My books", "Add a book". Choose a PDF or text file (or paste text). Every chapter becomes one passage (no word-count cutting). The page finds chapters by itself ("Chapter 1", "Part 1", "Part One", "Day 3" and so on, even when a scan misread a letter). If your book marks chapters in an unusual way, type how a heading starts (for example `Day`) and press "Find chapters again". The file is read in your browser. Check the chapters (untick title pages and thank-yous). Fix anything wrong with "Edit the text" (typos are underlined), "Join with the chapter above", or "New chapter starts here" between two paragraphs. Then press **Save book**. Scanned books (pictures of pages) are read by the server: see the next sections. Try it first with `node dev/make-sample-pdf.mjs sample.pdf` (an invented story).
 - **Fix a saved book:** open it from "My books" to edit a passage, rename a chapter, change the details, or delete the book.
 
+## Check everything is working
+
+On the server: `powershell -ExecutionPolicy Bypass -File dev\check-server.ps1` lists what is running and which keys are in place, and changes nothing. Add `-TestAi` to also make one tiny real call to the AI (about a hundredth of a cent) and confirm the key works.
+
 ## AI clean-up of scans (optional)
 
 After a scan is read, the page can send the book text to the Claude AI (Haiku 5.5) to fix wrong letters and missing commas, with no approval step; you read the result on the review screen. Only the book text goes out, never anything about students. It costs about 10 cents for a long novel. To switch it on, put an Anthropic API key (from console.anthropic.com) in a file called `ai-key.txt` in the server folder (the folder with `pocketbase.exe`), on one line, then run `dev\restart-server.ps1`. Without the file the option simply does not appear. A paragraph the AI changes too much is ignored and the scan text is kept. There is a limit of about 2.5 million letters per teacher per day.
