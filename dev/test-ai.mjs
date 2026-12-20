@@ -16,6 +16,15 @@ const fake = http.createServer((req, res) => {
   req.on('end', () => {
     const body = JSON.parse(raw);
     seen.push({ headers: req.headers, body: body });
+    if (body.output_config.format.schema.properties.chapters) {           // finding chapter breaks
+      seen[seen.length - 1].breaks = true;
+      const text = body.messages[0].content;
+      if (req.headers['x-api-key'] === 'rejected-key-0123456789abcdef') { res.statusCode = 401; return res.end('{}'); }
+      const rows = text.split('\n').filter(l => /^\d+\|\d+\|/.test(l)).map(l => { const [i, w, ...t] = l.split('|'); return { i: Number(i), t: t.join('|') }; });
+      let found = rows.filter(r => /^(part|chapter) \S+/i.test(r.t)).map(r => ({ start: r.i, body: r.i + 1, title: r.t, story: true }));
+      if (text.includes('BADORDER')) found = found.reverse().concat([{ start: 99999, body: 100000, title: 'Nowhere', story: true }, { start: 1.5, body: 2, title: 'Odd', story: true }]);
+      return res.end(JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ chapters: found }) }] }));
+    }
     const paras = JSON.parse(body.messages[0].content);
     const reply = (obj, stop) => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ stop_reason: stop || 'end_turn', content: [{ type: 'text', text: JSON.stringify(obj) }] })); };
     if (req.headers['x-api-key'] === 'rejected-key-0123456789abcdef') { res.statusCode = 401; return res.end('{}'); }
@@ -63,6 +72,18 @@ try {
   check('a refusal leaves the text untouched', refused.status === 200 && refused.data.result.ok === false && refused.data.result.paragraphs[0] === 'REFUSE this.', refused.data);
   const rewrite = await good.rpc(t, 'apiTeacherAiTidy', ['REWRITE this long paragraph of the story that the model must not shorten at all.', 'Fine rnorning.']);
   check('a rewrite that is too different is not accepted, other fixes are', rewrite.data.result.paragraphs[0].startsWith('REWRITE this long') && rewrite.data.result.paragraphs[1] === 'Fine morning.', rewrite.data);
+
+  // --- finding chapters
+  const rows = ['0|3|The Harbour Counters', '1|2|THE HARBOUR, MORNING', '2|2|PART I', '3|40|Mira walked toward the old mill.', '4|2|PART II', '5|40|Anya counted gulls.'];
+  const ch = await good.rpc(t, 'apiTeacherAiChapters', rows, 'Part');
+  check('chapter breaks come back in order', ch.status === 200 && ch.data.result.ok && ch.data.result.chapters.map(c => c.title).join('|') === 'PART I|PART II' && ch.data.result.chapters[0].body === 3, ch.data);
+  const chSent = seen[seen.length - 1];
+  check('only short opening lines are sent, with the teacher\'s hint', chSent.breaks === true && /Teacher's hint: headings start with "Part"/.test(chSent.body.messages[0].content) && !/Alex|t@test/.test(chSent.body.messages[0].content));
+  const odd = await good.rpc(t, 'apiTeacherAiChapters', rows.concat(['6|1|BADORDER']));
+  check('answers out of order, out of range or not whole numbers are dropped', odd.status === 200 && odd.data.result.chapters.length === 1 && odd.data.result.chapters[0].title === 'PART II' ? true : odd.data.result.chapters.every((c, i, a) => (!i || c.start > a[i - 1].start) && c.body < 7 && Number.isInteger(c.start)), odd.data);
+  check('a student cannot ask for chapters', [401, 403].includes((await good.rpc(student, 'apiTeacherAiChapters', rows)).status));
+  check('chapters: too many lines is refused', (await good.rpc(t, 'apiTeacherAiChapters', Array(1501).fill('0|1|x'))).status === 400);
+  check('chapters: with no key it says so', (await off.rpc(tokens[off.base], 'apiTeacherAiChapters', rows)).status === 503);
 
   check('no paragraphs is refused', (await good.rpc(t, 'apiTeacherAiTidy', [])).status === 400);
   check('too many paragraphs is refused', (await good.rpc(t, 'apiTeacherAiTidy', Array(81).fill('word'))).status === 400);

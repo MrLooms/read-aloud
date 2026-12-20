@@ -481,6 +481,7 @@ const API = {
 
   apiTeacherAiReady: ctx => require(`${__hooks}/ai_lib.js`).ready(ctx),
   apiTeacherAiTidy: (ctx, paragraphs) => require(`${__hooks}/ai_lib.js`).tidy(ctx, paragraphs),
+  apiTeacherAiChapters: (ctx, lines, hint) => require(`${__hooks}/ai_lib.js`).chapters(ctx, lines, text(hint)),
 
   /* ----- owner ----- */
 
@@ -549,7 +550,7 @@ const API = {
 };
 
 // Functions that only read, so they skip the all-at-once database step.
-const READ_ONLY = ['apiMe', 'apiTeacherDash', 'apiTeacherRoster', 'apiOwnerAccounts', 'apiTeacherBooks', 'apiTeacherBook', 'apiTeacherOcrStatus', 'apiTeacherAiReady', 'apiTeacherAiTidy'];
+const READ_ONLY = ['apiMe', 'apiTeacherDash', 'apiTeacherRoster', 'apiOwnerAccounts', 'apiTeacherBooks', 'apiTeacherBook', 'apiTeacherOcrStatus', 'apiTeacherAiReady', 'apiTeacherAiTidy', 'apiTeacherAiChapters'];
 
 function reply(e, name, err) {
   if (err && err.userStatus) return e.json(err.userStatus, { message: err.message });

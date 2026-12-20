@@ -118,6 +118,84 @@ function tidy(ctx, input) {
   return { paragraphs: result, changed: changed, kept: paragraphs.length - changed, ok: true };
 }
 
+// Finding where the chapters and parts start in a book that is already text. The page sends one short line per paragraph
+// ("12|3|PART I": paragraph number, word count, the first words) and gets back where each chapter's heading and story begin.
+// Only these short openings leave the server's computer, not the whole book. The page checks the answer and falls back to its own search.
+const MAX_LINES = 1500;
+const MAX_LINE_CHARS = 130000;
+const BREAKS_SYSTEM = [
+  'You find the chapter breaks of a novel. You receive its paragraphs in order, one per line as number|words|first words of the paragraph. Short lines are often headings.',
+  'Return every place where a new chapter or part starts, in order. If the book is divided into parts that contain chapters, return the chapters and put the part in the title (for example "Part I, Chapter 3"). If it is divided only into parts, or only into numbered or titled sections, return those.',
+  'For each: "start" is the number of the first line of the heading block (including a place, date or subtitle line printed with the heading, and any "PART I" line above its chapter), "body" is the number of the first line of story text after the heading, and "title" is a short title built from the heading text, such as "Chapter 3: The Gulls", "Part I: The Sierra Nevada, California" or "Prologue".',
+  'Set "story" to false for things that are not part of the story (table of contents, title page, copyright, dedication, acknowledgements, about the author, ads for other books), true otherwise. Do not return table of contents entries as chapters: a contents list is a run of short heading-like lines with page numbers and almost no story text between them.',
+  'Only return breaks you can see in the lines. Never invent a heading. If a teacher\'s hint is given, it says how headings in this book start.',
+].join(' ');
+const BREAKS_SCHEMA = {
+  type: 'object',
+  properties: { chapters: { type: 'array', items: { type: 'object', properties: { start: { type: 'integer' }, body: { type: 'integer' }, title: { type: 'string' }, story: { type: 'boolean' } }, required: ['start', 'body', 'title', 'story'], additionalProperties: false } } },
+  required: ['chapters'],
+  additionalProperties: false,
+};
+
+function chapters(ctx, input, hint) {
+  if (ctx.auth.collection().name !== 'teachers') throw problem('Teachers only.', 403);
+  const cfg = config();
+  if (!cfg) throw problem('AI is not set up on this server.', 503);
+  if (!Array.isArray(input) || !input.length || input.length > MAX_LINES) throw problem('Send between 1 and ' + MAX_LINES + ' lines at a time.');
+  const lines = input.map(p => String(p == null ? '' : p).slice(0, 160));
+  const chars = lines.reduce((n, p) => n + p.length, 0);
+  if (chars > MAX_LINE_CHARS) throw problem('That is too much text for one request.');
+  const day = 'ai:' + ctx.auth.id + ':' + new Date().toISOString().slice(0, 10);
+  const used = Number($app.store().get(day) || 0);
+  if (used + chars > DAILY_CHARS) throw problem('The AI limit for today has been reached. Try again tomorrow.', 429);
+
+  let res;
+  try {
+    res = $http.send({
+      url: cfg.url + '/v1/messages', method: 'POST', timeout: 150,
+      headers: { 'x-api-key': cfg.key, 'anthropic-version': '2026-10-21', 'content-type': 'application/json' },
+      body: JSON.stringify({
+        model: cfg.model,
+        max_tokens: 16000,
+        thinking: { type: 'disabled' },
+        system: BREAKS_SYSTEM,
+        messages: [{ role: 'user', content: (hint ? 'Teacher\'s hint: headings start with "' + String(hint).slice(0, 40) + '".\n\n' : '') + lines.join('\n') }],
+        output_config: { format: { type: 'json_schema', schema: BREAKS_SCHEMA } },
+      }),
+    });
+  } catch (err) {
+    throw problem('The AI service could not be reached. Check the server\'s internet connection and try again.', 503);
+  }
+  if (res.statusCode === 401 || res.statusCode === 403) throw problem('The AI key was not accepted. Ask whoever runs the server to check ai-key.txt.', 503);
+  if (res.statusCode === 429 || res.statusCode === 529) throw problem('The AI service is busy. Please wait a minute and try again.', 503);
+  if (res.statusCode !== 200) {
+    $app.logger().error('ai chapters failed', 'status', res.statusCode);
+    throw problem('The AI service gave an error. Please try again.', 502);
+  }
+  $app.store().set(day, used + chars);
+
+  const none = { chapters: [], ok: false };
+  const body = res.json;
+  if (!body || body.stop_reason !== 'end_turn' || !Array.isArray(body.content)) return none;
+  const block = body.content.filter(c => c && c.type === 'text')[0];
+  let out;
+  try { out = JSON.parse(block.text); } catch (err) { return none; }
+  if (!out || !Array.isArray(out.chapters)) return none;
+
+  // Only answers that make sense are kept: whole numbers inside the lines, in order, heading before story.
+  const kept = [];
+  let last = -1;
+  out.chapters.forEach(c => {
+    if (!c || !Number.isInteger(c.start) || !Number.isInteger(c.body)) return;
+    if (c.start < 0 || c.body < c.start || c.body >= lines.length || c.start <= last) return;
+    const title = String(c.title || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    if (!title) return;
+    kept.push({ start: c.start, body: c.body, title: title, story: c.story !== false });
+    last = c.start;
+  });
+  return { chapters: kept, ok: true };
+}
+
 // Reading scanned pages by sight (see ocr/vision-lib.mjs): the teacher picks a cheaper or a more accurate model.
 const VISION_MODELS = { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-5' };
 function visionConfig(choice) {
@@ -126,4 +204,4 @@ function visionConfig(choice) {
   return { key: cfg.key, url: cfg.url, model: VISION_MODELS[choice] || VISION_MODELS.haiku };
 }
 
-module.exports = { ready: ready, tidy: tidy, visionConfig: visionConfig };
+module.exports = { ready: ready, tidy: tidy, chapters: chapters, visionConfig: visionConfig };

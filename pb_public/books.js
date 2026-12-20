@@ -63,7 +63,9 @@
     Net.call('apiTeacherAiReady').then(r => {
       const slot = document.getElementById('aislot');
       if (r && r.ready && slot) {
-        slot.innerHTML = '<label for="bscan">If the PDF is pictures of pages (a scan)</label>' +
+        slot.innerHTML = '<label class="check"><input type="checkbox" id="bchap" checked> Find chapters and parts with AI</label>' +
+          '<p class="muted">Sends only the first few words of each paragraph (not the book) to the Claude AI, which says where each chapter or part starts. Falls back to the built-in search if it fails.</p>' +
+          '<label for="bscan">If the PDF is pictures of pages (a scan)</label>' +
           '<div class="row"><select id="bscan" style="width:auto"><option value="vision">AI reads the page pictures (best)</option><option value="ocr">Plain letter reading (OCR)</option></select>' +
           '<select id="bmodel" style="width:auto"><option value="haiku">Haiku 5.5 (cheapest)</option><option value="sonnet">Sonnet 5.5 (more careful, costs more)</option></select></div>' +
           '<p class="muted" id="bscanhelp"></p>' +
@@ -201,6 +203,23 @@
     return { paras: out, note: stopped ? 'The AI clean-up stopped early (' + stopped + '). The parts it did not reach are the plain scan text.' : 'The AI fixed reading mistakes in ' + num(changed) + ' of ' + num(paras.length) + ' paragraphs. Read it over, it can still miss things.' };
   }
 
+  // Where the chapters start, according to the AI. The book goes in windows of paragraphs (short openings only); the answers are joined.
+  async function aiBreaks(paras, marker) {
+    const progress = text => { const box = document.getElementById('progress'); if (box) box.textContent = text; };
+    const WINDOW = 1200, OVERLAP = 15;
+    const spans = [];
+    for (let from = 0; ; from += WINDOW - OVERLAP) { spans.push([from, Math.min(paras.length, from + WINDOW)]); if (from + WINDOW >= paras.length) break; }
+    let found = [];
+    for (let k = 0; k < spans.length; k++) {
+      progress('Finding chapters with AI… ' + (k + 1) + ' of ' + spans.length + '.');
+      const [from, to] = spans[k];
+      const r = await Net.call('apiTeacherAiChapters', Ingest.outline(paras, from, to), marker || '');
+      if (!r || !r.ok) throw new Error('The AI gave an answer that could not be used.');
+      found = found.concat(r.chapters.map(c => ({ start: c.start + from, body: c.body + from, title: c.title, story: c.story })));
+    }
+    return found;
+  }
+
   // What the AI reading cost, roughly (price per million tokens, input and output), and any pages it could not read.
   const PRICE = { 'claude-haiku-5-5': [0.10, 0.50], 'claude-sonnet-5-5': [2, 10] };
   function visionNote(v, info) {
@@ -235,8 +254,21 @@
     const wantAi = document.getElementById('bai');
     if (paras.scanned && wantAi && wantAi.checked) { const r = await aiPass(paras); paras = r.paras; aiNote = r.note; }
     const settings = readSettings('b');
+    const useAi = !!document.getElementById('bchap') && document.getElementById('bchap').checked;
+    let breaks = null;
+    if (useAi) {
+      try {
+        breaks = await aiBreaks(paras, settings.marker);
+        const own = Ingest.detectChapters(paras, settings.marker);
+        const n = Ingest.chaptersFromBreaks(paras, breaks).chapters.filter(c => c.include).length;
+        if (!breaks.length) { breaks = null; aiNote += ' The AI found no chapter breaks, so the built-in search was used.'; }
+        else aiNote += ' The AI found ' + n + ' chapters or parts (the built-in search finds ' + own.chapters.filter(c => c.include).length + ').';
+      } catch (e) { breaks = null; aiNote += ' Finding chapters with AI failed (' + ((e && e.message) || 'unknown') + '), so the built-in search was used.'; }
+    }
     draft = { notes: aiNote ? [aiNote] : [], meta: { title: val('#btitle').trim() || name, author: val('#bauthor').trim(), sourceNote: val('#bsource').trim() }, settings: settings, paras: paras, editing: null };
-    Object.assign(draft, Ingest.buildDraft(paras, settings));
+    draft.useAi = useAi;
+    draft.notes = aiNote.trim() ? [aiNote.trim()] : [];
+    Object.assign(draft, Ingest.buildDraft(paras, Object.assign({ breaks: breaks }, settings)));
     viewReview();
   }
 
@@ -333,11 +365,18 @@
     addbook: () => viewImport(),
     openbook: b => { saved.editing = ''; return viewBook(b.dataset.id); },
     cancelbook: () => { if (draft && !confirm('Leave without saving this book?')) return; draft = null; return ui().home(); },
-    resplit: () => {
+    resplit: async () => {
       if (!confirm('Find chapters again? Your changes to chapters are lost.')) return;
       draft.settings = readSettings('m');
       draft.editing = null;
-      Object.assign(draft, Ingest.buildDraft(draft.paras, draft.settings));
+      let breaks = null;
+      let note = '';
+      if (draft.useAi) {
+        try { breaks = await aiBreaks(draft.paras, draft.settings.marker); if (!breaks.length) breaks = null; } catch (e) { note = 'Finding chapters with AI failed (' + ((e && e.message) || 'unknown') + '), so the built-in search was used.'; }
+      }
+      Object.assign(draft, Ingest.buildDraft(draft.paras, Object.assign({ breaks: breaks }, draft.settings)));
+      draft.notes = draft.notes || [];
+      if (note) draft.notes.push(note);
       return keepScroll(() => viewReview());
     },
     joinchapter: b => {

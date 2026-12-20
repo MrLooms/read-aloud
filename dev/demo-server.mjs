@@ -20,7 +20,14 @@ const fakeAi = http.createServer((req, res) => {
   let raw = '';
   req.on('data', d => { raw += d; });
   req.on('end', () => {
-    const content = JSON.parse(raw).messages[0].content;
+    const request = JSON.parse(raw);
+    if (request.output_config.format.schema.properties.chapters) {        // finding chapter breaks: pick out lines that start Part/Chapter
+      const rows = String(request.messages[0].content).split('\n').filter(l => /^\d+\|\d+\|/.test(l)).map(l => { const [i, w, ...t] = l.split('|'); return { i: Number(i), t: t.join('|') }; });
+      const chapters = rows.filter(r => /^(part|chapter) \S+/i.test(r.t)).map(r => ({ start: r.i, body: r.i + 1, title: r.t, story: true }));
+      res.setHeader('content-type', 'application/json');
+      return res.end(JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ chapters: chapters }) }] }));
+    }
+    const content = request.messages[0].content;
     res.setHeader('content-type', 'application/json');
     if (Array.isArray(content)) {                                   // a page picture: answer with made-up page text
       const n = Number(/Page (\d+) of/.exec(content.find(c => c.type === 'text').text)[1]);

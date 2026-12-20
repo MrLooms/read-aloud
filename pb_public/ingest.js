@@ -355,6 +355,35 @@
     return { found: true, chapters: chapters };
   }
 
+  // Chapters from breaks found by the AI (or anyone): breaks = [{ start, body, title, story }] where start is the first paragraph of the
+  // heading block and body the first paragraph of story text. Paragraphs from start up to body are the heading and are not kept.
+  function chaptersFromBreaks(paras, breaks) {
+    const list = [];
+    (breaks || []).slice().sort((a, b) => a.start - b.start).forEach(b => {
+      const before = list[list.length - 1];
+      if (!Number.isInteger(b.start) || !Number.isInteger(b.body) || b.start < 0 || b.body < b.start || b.body >= paras.length) return;
+      if (before && b.start <= before.body) return;                    // inside the last heading: the same break seen twice
+      list.push({ start: b.start, body: b.body, title: String(b.title || '').trim() || 'Chapter ' + (list.length + 1), story: b.story !== false });
+    });
+    if (!list.length) return { found: false, chapters: paras.length ? [{ title: 'Chapter 1', include: true, paras: paras.map(p => p.t.trim()).filter(Boolean) }] : [] };
+    const chapters = [];
+    const lead = paras.slice(0, list[0].start).map(p => p.t.trim()).filter(Boolean);
+    if (lead.reduce((n, t) => n + words(t), 0) >= 20) chapters.push({ title: 'Front matter', include: false, paras: lead });
+    list.forEach((b, k) => {
+      const stop = k + 1 < list.length ? list[k + 1].start : paras.length;
+      const texts = paras.slice(b.body, stop).map(p => p.t.trim()).filter(Boolean);
+      if (texts.length) chapters.push({ title: b.title, include: b.story, paras: texts });
+    });
+    return { found: chapters.length > 0, chapters: chapters };
+  }
+
+  // One short line per paragraph for the AI to look at: "number|words|first words". Numbers count from 'from'.
+  function outline(paras, from, to) {
+    const out = [];
+    for (let i = from; i < to; i++) out.push((i - from) + '|' + words(paras[i].t) + '|' + paras[i].t.replace(/\s+/g, ' ').trim().slice(0, 90));
+    return out;
+  }
+
   /* ---------- passages ---------- */
 
   const ABBREVIATION = /\b(?:Mr|Mrs|Ms|Dr|St|Mt|Jr|Sr|vs|etc|No|Capt|Col|Gen|Lt|Prof)\.\s*$/;
@@ -428,7 +457,7 @@
   function buildDraft(paras, options) {
     const o = typeof options === 'object' && options ? options : { target: options };
     const target = o.target === undefined ? 300 : Number(o.target);
-    const found = detectChapters(paras, o.marker);
+    const found = o.breaks && o.breaks.length ? chaptersFromBreaks(paras, o.breaks) : detectChapters(paras, o.marker);
     return {
       found: found.found,
       chapters: found.chapters.map(c => ({ title: c.title, include: c.include, passages: splitPassages(c.paras, target) })),
@@ -437,7 +466,7 @@
 
   const api = {
     words: words, linesFromItems: linesFromItems, stripRunning: stripRunning, paragraphsFromPages: paragraphsFromPages,
-    parasFromVision: parasFromVision, paragraphsFromText: paragraphsFromText, stripGutenberg: stripGutenberg, detectChapters: detectChapters,
+    parasFromVision: parasFromVision, chaptersFromBreaks: chaptersFromBreaks, outline: outline, paragraphsFromText: paragraphsFromText, stripGutenberg: stripGutenberg, detectChapters: detectChapters,
     splitPassages: splitPassages, splitInHalf: splitInHalf, buildDraft: buildDraft,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

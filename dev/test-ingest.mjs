@@ -166,6 +166,23 @@ const gutenberg = [
   check('a lone Part takes the next number', lone.join('|') === 'Part 1|Part 2|Part 3', lone);
 }
 
+/* ---------- Chapters from breaks (the AI's answer) ---------- */
+{
+  const mk = t => ({ t: t, big: false });
+  const paras = ['Title page words', 'THE SIERRA NEVADA, CALIFORNIA', 'PART I', chapterBody(1, 3), 'PART II', chapterBody(2, 3), 'About the author', 'Some words about the author of this book and where she lives now with her dog.']
+    .flatMap(t => t.includes('\n\n') ? t.split('\n\n') : [t]).map(mk);
+  const at = t => paras.findIndex(p => p.t === t);
+  const breaks = [{ start: at('THE SIERRA NEVADA, CALIFORNIA'), body: at('PART I') + 1, title: 'Part I: The Sierra Nevada, California', story: true },
+    { start: at('PART II'), body: at('PART II') + 1, title: 'Part II', story: true },
+    { start: at('PART II'), body: at('PART II') + 1, title: 'Part II (again)', story: true },
+    { start: at('About the author'), body: at('About the author') + 1, title: 'About the author', story: false }];
+  const d = Ingest.buildDraft(paras, { target: 0, breaks: breaks });
+  check('breaks make chapters: titles, one passage each, story flag', d.chapters.map(c => c.title + (c.include ? '' : ' (off)')).join('|') === 'Part I: The Sierra Nevada, California|Part II|About the author (off)' && d.chapters.every(c => c.passages.length === 1), d.chapters.map(c => c.title));
+  check('the heading lines are not left in the text, and a repeated break is ignored', !d.chapters[1].passages[0].includes('PART I') && !d.chapters[1].passages[0].includes('SIERRA'), d.chapters[1].passages[0].slice(0, 60));
+  check('with no usable breaks the whole book is one chapter', Ingest.chaptersFromBreaks(paras, [{ start: 5, body: 2 }]).found === false);
+  check('outline numbers paragraphs from the start of the window', Ingest.outline(paras, 2, 4)[0] === '0|2|PART I' && Ingest.outline(paras, 2, 4).length === 2, Ingest.outline(paras, 2, 4));
+}
+
 /* ---------- The teacher says what chapter headings start with ---------- */
 {
   const book = ['Day 1', chapterBody(1, 3), 'Day 2', chapterBody(2, 3), 'Day 3', chapterBody(3, 3)].join('\n\n');
