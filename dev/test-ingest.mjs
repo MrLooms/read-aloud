@@ -183,6 +183,31 @@ const gutenberg = [
   check('outline numbers paragraphs from the start of the window', Ingest.outline(paras, 2, 4)[0] === '0|2|PART I' && Ingest.outline(paras, 2, 4).length === 2, Ingest.outline(paras, 2, 4));
 }
 
+/* ---------- A book with no printed headings: contents list + blank divider pages + chapters starting low on the page ---------- */
+{
+  const line = (text, y) => ({ text: text, x: 100, end: 100 + text.length * 8, y: y, size: 12 });
+  const bodyLines = (tag, y0) => Array.from({ length: 12 }, (_, k) => line('He walked toward the old mill and counted ' + tag + ' gulls on the rail today ' + k + (k === 11 ? '.' : ''), y0 - k * 16));
+  const toc = ['Title Page', 'Dedication', 'Part 1: Alpha Valley', 'The First Day', 'The Second Day', 'Part 2: Beta Coast', 'The Third Day', 'The Fourth Day', 'The Fifth Day', 'Epilogue: Omega City', 'Last Words', "Author's Note"];
+  const pages = [{ lines: [] }, { lines: [] }, { lines: [] }, { lines: toc.map((t, i) => line(t, 700 - i * 14)) }, { lines: [] }];
+  const chapter = (tag, n) => { for (let k = 0; k < n; k++) pages.push({ lines: bodyLines(tag + '-' + k, k === 0 ? 560 : 705) }); };
+  chapter('a1', 3); chapter('a2', 2); pages.push({ lines: [] });                       // Part 1, then a divider
+  chapter('b1', 2); chapter('b2', 2); chapter('b3', 3); pages.push({ lines: [] });     // Part 2
+  chapter('c1', 3); chapter('c2', 2);                                                  // Epilogue's last chapter, then the author's note (also starts low)
+  pages.push({ lines: [line("A note from the author about the story and the people in it and why.", 700), line('She wrote it in a small house by the sea near her family and friends.', 684), line('And so on and so on until the end of the note about the book here.', 668), line('Thank you for reading it all the way to the end of the story.', 652), line('Goodbye for now and see you in the next book very soon indeed.', 636)] });
+  const layout = Ingest.layoutBreaks(Ingest.stripRunning(pages));
+  check('the contents list and blank pages are matched: 3 parts', layout && layout.sections.length === 3 && layout.sections.map(x => x.title).join('|') === 'Part 1: Alpha Valley|Part 2: Beta Coast|Epilogue: Omega City', layout && layout.sections.map(x => x.title));
+  check('every part\'s chapters match the contents list', layout && layout.sections.every(x => x.chapters), layout && layout.sections.map(x => x.chapters && x.chapters.length));
+  const paras = Ingest.paragraphsFromPages(Ingest.stripRunning(pages));
+  const parts = Ingest.buildDraft(paras, { target: 0, layout: layout, method: 'parts' });
+  check('parts: one passage each, Front matter and the author\'s note left out', parts.chapters.filter(c => c.include).map(c => c.title).join('|') === 'Part 1: Alpha Valley|Part 2: Beta Coast|Epilogue: Omega City' && parts.chapters.every(c => c.passages.length === 1), parts.chapters.map(c => c.title + (c.include ? '' : ' (off)')));
+  const chap = Ingest.buildDraft(paras, { target: 0, layout: layout, method: 'chapters' });
+  check('chapters: titles come from the contents list', chap.chapters.filter(c => c.include).map(c => c.title).join('|') === 'Part 1: Alpha Valley \u2013 The First Day|Part 1: Alpha Valley \u2013 The Second Day|Part 2: Beta Coast \u2013 The Third Day|Part 2: Beta Coast \u2013 The Fourth Day|Part 2: Beta Coast \u2013 The Fifth Day|Epilogue: Omega City \u2013 Last Words', chap.chapters.map(c => c.title));
+  const first = parts.chapters.find(c => c.title === 'Part 1: Alpha Valley');
+  check('a part holds exactly its own pages and none of the others', /a1-0/.test(first.passages[0]) && /a2-1/.test(first.passages[0]) && !/b1-0/.test(first.passages[0]));
+  check('the author\'s note is its own unticked piece', parts.chapters.some(c => /Author/.test(c.title) && !c.include), parts.chapters.map(c => c.title));
+  check('a book without that shape gives no layout', Ingest.layoutBreaks(Ingest.stripRunning(pages.slice(5).concat(pages.slice(5)))) === null);
+}
+
 /* ---------- The teacher says what chapter headings start with ---------- */
 {
   const book = ['Day 1', chapterBody(1, 3), 'Day 2', chapterBody(2, 3), 'Day 3', chapterBody(3, 3)].join('\n\n');

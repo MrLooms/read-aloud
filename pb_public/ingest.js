@@ -65,9 +65,9 @@
     const marked = [];
     let prev = null;                                  // the line just before, across pages
     let afterSparse = false;                          // the page before was a divider or picture page
-    pages.forEach(p => {
+    pages.forEach((p, pageIndex) => {
       const L = p.lines;
-      if (!L.length) return;
+      if (!L.length) { afterSparse = true; return; }          // a blank page ends the paragraph before it
       // A page with hardly any words is a title or divider page ("PART I" over a picture): each of its lines stands alone, unless
       // it carries on a sentence from the page before.
       const sparse = L.reduce((n, l) => n + words(l.text), 0) < 15 && !(prev && !endsSentence(prev.text) && /^[a-z]/.test(L[0].text));
@@ -95,7 +95,7 @@
           // the first line of a new page continues the paragraph unless the last one was finished
           brk = indented || endsSentence(prev.text);
         }
-        const line = { text: l.text, brk: brk, big: big };
+        const line = { text: l.text, brk: brk, big: big, pg: pageIndex };
         marked.push(line);
         prev = line;
       });
@@ -134,7 +134,7 @@
         else cur.t += ' ' + l.text;
       } else {
         if (cur) paras.push(cur);
-        cur = { t: l.text, big: l.big };
+        cur = { t: l.text, big: l.big, pg: l.pg };
       }
     });
     if (cur) paras.push(cur);
@@ -377,6 +377,96 @@
     return { found: chapters.length > 0, chapters: chapters };
   }
 
+  /* ---------- the book's own contents list and layout (text PDFs) ---------- */
+
+  // Some books print no chapter headings as text (they are pictures), but they have a contents list, a blank page before every Part,
+  // and each chapter starts lower down its page (room for a title picture). Match the contents list against those marks.
+  const SECTION_ENTRY = new RegExp('^(?:(?:part|book|section)\\s+(?:\\d{1,3}|[ivxlc]{1,7}|' + NW + ')\\b|prologue\\b|epilogue\\b|interlude\\b)', 'i');
+  const BACK_ENTRY = /^(title page|half title|dedication|copyright|contents|table of contents|author['’]?s? note|acknowledg|about the author|also by|sneak peek|praise|glossary|bibliography|sources|resources|map|other books|a note)/i;
+
+  // pages: [{ lines }] (running headers already stripped). Returns null when the book does not have this shape, else
+  // { sections: [{ title, start, end, chapters: [{ title, start, end }] | null }], back: [{ start, end }], note }. Page numbers count from 0.
+  function layoutBreaks(pages) {
+    const n = pages.length;
+    if (n < 20) return null;
+    const wordsOn = p => p.lines.reduce((t, l) => t + words(l.text), 0);
+    const pageWords = pages.map(wordsOn);
+    const short = l => l.text.length <= 60 && !/[.!?,;:”"]$/.test(l.text.trim()) && words(l.text) <= 9;
+    const tocLike = (p, strict) => p.lines.length >= (strict ? 8 : 3) && p.lines.filter(short).length >= p.lines.length * 0.85;
+    // the contents list: a run of pages made of short title-like lines, near the front
+    let from = -1;
+    for (let i = 0; i < Math.min(n, 20); i++) if (tocLike(pages[i], true)) { from = i; break; }
+    if (from < 0) return null;
+    let to = from;
+    while (to + 1 < n && to + 1 < 24 && tocLike(pages[to + 1], false)) to++;
+    const entries = [];
+    for (let i = from; i <= to; i++) pages[i].lines.forEach(l => { const t = l.text.replace(/[\s.·…]+\d+$/, '').trim(); if (t && !/^(contents|table of contents)$/i.test(t)) entries.push(t); });
+
+    // the Parts, and the chapters listed under each
+    const secAt = [];
+    entries.forEach((t, i) => { if (SECTION_ENTRY.test(t)) secAt.push(i); });
+    if (secAt.length < 2) return null;
+    const backEntries = entries.filter((t, i) => i > secAt[secAt.length - 1] && BACK_ENTRY.test(t));
+    const sections = secAt.map((at, k) => {
+      const stop = k + 1 < secAt.length ? secAt[k + 1] : entries.length;
+      const list = [];
+      for (let i = at + 1; i < stop; i++) { if (k + 1 === secAt.length && BACK_ENTRY.test(entries[i])) break; list.push(entries[i]); }
+      return { title: entries[at], listed: list };
+    });
+
+    // blank pages after the contents are the dividers: one for each Part, in order
+    const blanks = [];
+    for (let i = to + 1; i < n; i++) if (pageWords[i] === 0) blanks.push(i);
+    if (blanks.length < sections.length) return null;
+    const tops = pages.filter(p => p.lines.length > 10).map(p => p.lines[0].y).sort((a, b) => a - b);
+    if (!tops.length) return null;
+    const usual = tops[Math.floor(tops.length / 2)];
+    const startsLow = i => pageWords[i] >= 5 && pages[i].lines[0].y < usual - 20;
+    const dividers = blanks.slice(0, sections.length);
+    const after = blanks[sections.length];                              // the next blank page: the end of the last Part
+    sections.forEach((sec, k) => {
+      sec.start = dividers[k] + 1;
+      sec.end = (k + 1 < sections.length ? dividers[k + 1] : after === undefined ? n : after) - 1;
+      sec.chapters = null;
+      const starts = [];
+      for (let i = sec.start; i <= sec.end; i++) if (i === sec.start || startsLow(i)) starts.push(i);
+      let titles = null;
+      if (sec.listed.length && starts.length === sec.listed.length) titles = sec.listed;
+      // The last Part may run straight into the author's note, acknowledgements and so on, which also start low on their page.
+      const extra = starts.length - sec.listed.length;
+      if (!titles && k + 1 === sections.length && sec.listed.length && extra > 0 && extra <= backEntries.length) titles = sec.listed.concat(backEntries.slice(0, extra));
+      if (titles) {
+        const made = starts.map((p, c) => ({ title: titles[c], start: p, end: (c + 1 < starts.length ? starts[c + 1] : sec.end + 1) - 1 }));
+        sec.chapters = made.slice(0, sec.listed.length);
+        sec.tail = made.slice(sec.listed.length);
+        if (sec.tail.length) { sec.end = sec.tail[0].start - 1; sec.chapters[sec.chapters.length - 1].end = sec.end; }
+      }
+    });
+    const back = [];
+    if (after !== undefined) {
+      const rest = blanks.slice(sections.length);
+      rest.forEach((b, k) => back.push({ start: b + 1, end: (k + 1 < rest.length ? rest[k + 1] : n) - 1 }));
+    }
+    const split = sections.filter(s => s.chapters).length;
+    return { sections: sections, back: back, front: { end: dividers[0] - 1 }, note: 'The contents list names ' + sections.length + ' parts, and ' + sections.length + ' blank divider pages were found' + (split === sections.length ? '; every part\'s chapters match the contents list too.' : '; chapters could be matched for ' + split + ' of them.') };
+  }
+
+  // Passages from that layout. level 'parts': one passage per Part. level 'chapters': one per chapter (a Part whose chapters could not
+  // be matched stays whole). paras must carry the page each came from (paragraphsFromPages does that).
+  function chaptersFromLayout(paras, layout, level) {
+    const take = (a, b) => paras.filter(p => p.pg >= a && p.pg <= b).map(p => p.t.trim()).filter(Boolean);
+    const out = [];
+    const lead = take(0, layout.front.end);
+    if (lead.reduce((t, x) => t + words(x), 0) >= 20) out.push({ title: 'Front matter', include: false, paras: lead });
+    layout.sections.forEach(sec => {
+      if (level === 'chapters' && sec.chapters) sec.chapters.forEach(c => { const t = take(c.start, c.end); if (t.length) out.push({ title: sec.title + ' \u2013 ' + c.title, include: true, paras: t }); });
+      else { const t = take(sec.start, sec.end); if (t.length) out.push({ title: sec.title, include: true, paras: t }); }
+      (sec.tail || []).forEach(c => { const t = take(c.start, c.end); if (t.length) out.push({ title: c.title, include: false, paras: t }); });
+    });
+    layout.back.forEach((b, k) => { const t = take(b.start, b.end); if (t.length) out.push({ title: 'Back matter' + (layout.back.length > 1 ? ' ' + (k + 1) : ''), include: false, paras: t }); });
+    return { found: out.some(c => c.include), chapters: out };
+  }
+
   // One short line per paragraph for the AI to look at: "number|words|first words". Numbers count from 'from'.
   function outline(paras, from, to) {
     const out = [];
@@ -457,7 +547,7 @@
   function buildDraft(paras, options) {
     const o = typeof options === 'object' && options ? options : { target: options };
     const target = o.target === undefined ? 300 : Number(o.target);
-    const found = o.breaks && o.breaks.length ? chaptersFromBreaks(paras, o.breaks) : detectChapters(paras, o.marker);
+    const found = o.layout && (o.method === 'parts' || o.method === 'chapters') ? chaptersFromLayout(paras, o.layout, o.method) : o.breaks && o.breaks.length ? chaptersFromBreaks(paras, o.breaks) : detectChapters(paras, o.marker);
     return {
       found: found.found,
       chapters: found.chapters.map(c => ({ title: c.title, include: c.include, passages: splitPassages(c.paras, target) })),
@@ -466,7 +556,7 @@
 
   const api = {
     words: words, linesFromItems: linesFromItems, stripRunning: stripRunning, paragraphsFromPages: paragraphsFromPages,
-    parasFromVision: parasFromVision, chaptersFromBreaks: chaptersFromBreaks, outline: outline, paragraphsFromText: paragraphsFromText, stripGutenberg: stripGutenberg, detectChapters: detectChapters,
+    parasFromVision: parasFromVision, chaptersFromBreaks: chaptersFromBreaks, layoutBreaks: layoutBreaks, chaptersFromLayout: chaptersFromLayout, outline: outline, paragraphsFromText: paragraphsFromText, stripGutenberg: stripGutenberg, detectChapters: detectChapters,
     splitPassages: splitPassages, splitInHalf: splitInHalf, buildDraft: buildDraft,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

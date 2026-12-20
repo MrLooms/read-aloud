@@ -10,12 +10,18 @@
   // Each chapter is one passage. The teacher may say what chapter headings start with, for books where the automatic search misses them.
   function settingsHtml(p, settings) {
     const { esc } = ui();
-    return '<label for="' + p + 'marker">Chapter headings start with (optional)</label><input id="' + p + 'marker" type="text" maxlength="40" placeholder="Chapter" value="' + esc(settings.marker) + '">' +
+    const how = !settings.hasLayout ? '' :
+      '<label for="' + p + 'method">How to split the book</label><select id="' + p + 'method">' +
+      '<option value="parts"' + (settings.method === 'parts' ? ' selected' : '') + '>One passage for each Part (from the contents list and the blank divider pages)</option>' +
+      '<option value="chapters"' + (settings.method === 'chapters' ? ' selected' : '') + '>One passage for each chapter in the contents list (shorter)</option>' +
+      '<option value="auto"' + (settings.method === 'auto' ? ' selected' : '') + '>Search the text for chapter headings instead</option></select>';
+    return how + '<label for="' + p + 'marker">Chapter headings start with (optional)</label><input id="' + p + 'marker" type="text" maxlength="40" placeholder="Chapter" value="' + esc(settings.marker) + '">' +
       '<p class="muted">Leave this empty to find chapters automatically (Chapter 1, Part 1, Day 1 with numbers or words, and so on). If your book marks chapters some other way (for example \'Day\' or \'***\'), type how each heading starts.</p>';
   }
   function readSettings(p) {
     const { val } = ui();
-    return { target: 0, marker: val('#' + p + 'marker').trim() };
+    const pick = document.getElementById(p + 'method');
+    return { target: 0, marker: val('#' + p + 'marker').trim(), method: pick ? pick.value : undefined, hasLayout: !!pick };
   }
 
   let draft = null;                                   // the book being checked, before it is saved
@@ -120,8 +126,10 @@
     const count = doc.numPages;
     try { doc.destroy(); } catch (e) { /* done anyway */ }
     progress('Finding chapters…');
-    const paras = Ingest.paragraphsFromPages(Ingest.stripRunning(pages));
+    const stripped = Ingest.stripRunning(pages);
+    const paras = Ingest.paragraphsFromPages(stripped);
     paras.info = { pages: count, rawWords: rawWords };
+    try { paras.layout = Ingest.layoutBreaks(stripped); } catch (e) { paras.layout = null; }
     return paras;
   }
 
@@ -256,7 +264,11 @@
     const settings = readSettings('b');
     const useAi = !!document.getElementById('bchap') && document.getElementById('bchap').checked;
     let breaks = null;
-    if (useAi) {
+    if (paras.layout) {
+      settings.method = 'parts';
+      settings.hasLayout = true;
+      aiNote += ' ' + paras.layout.note + ' Each Part is one passage; use "How to split the book" below to get one for each chapter instead.';
+    } else if (useAi) {
       try {
         breaks = await aiBreaks(paras, settings.marker);
         const own = Ingest.detectChapters(paras, settings.marker);
@@ -268,7 +280,8 @@
     draft = { notes: aiNote ? [aiNote] : [], meta: { title: val('#btitle').trim() || name, author: val('#bauthor').trim(), sourceNote: val('#bsource').trim() }, settings: settings, paras: paras, editing: null };
     draft.useAi = useAi;
     draft.notes = aiNote.trim() ? [aiNote.trim()] : [];
-    Object.assign(draft, Ingest.buildDraft(paras, Object.assign({ breaks: breaks }, settings)));
+    draft.layout = paras.layout || null;
+    Object.assign(draft, Ingest.buildDraft(paras, Object.assign({ breaks: breaks, layout: draft.layout }, settings)));
     viewReview();
   }
 
@@ -371,10 +384,10 @@
       draft.editing = null;
       let breaks = null;
       let note = '';
-      if (draft.useAi) {
+      if (draft.useAi && draft.settings.method === 'auto' || (draft.useAi && !draft.layout)) {
         try { breaks = await aiBreaks(draft.paras, draft.settings.marker); if (!breaks.length) breaks = null; } catch (e) { note = 'Finding chapters with AI failed (' + ((e && e.message) || 'unknown') + '), so the built-in search was used.'; }
       }
-      Object.assign(draft, Ingest.buildDraft(draft.paras, Object.assign({ breaks: breaks }, draft.settings)));
+      Object.assign(draft, Ingest.buildDraft(draft.paras, Object.assign({ breaks: breaks, layout: draft.layout }, draft.settings)));
       draft.notes = draft.notes || [];
       if (note) draft.notes.push(note);
       return keepScroll(() => viewReview());
