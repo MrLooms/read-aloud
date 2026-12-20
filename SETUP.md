@@ -81,6 +81,18 @@ Then add `READALOUD_KEY` = the contents of `portal-key.txt` to the portal's Scri
 
 On the server: `powershell -ExecutionPolicy Bypass -File dev\check-server.ps1` lists what is running and which keys are in place, and changes nothing. Add `-TestAi` to also make one tiny real call to the AI (about a hundredth of a cent) and confirm the key works.
 
+## Audiobook alignment (one-time setup, in progress)
+
+Needs: an NVIDIA GPU (the RTX 3080 is fine) and an internet connection once. Python 3.14 as the default is fine: this makes its own Python 3.12 environment in `audio\.venv` and leaves everything else alone. ffmpeg is not needed. Run once, in a normal PowerShell window in the project folder: `powershell -ExecutionPolicy Bypass -File dev\install-audio.ps1` (about 3 GB). It ends by checking that the GPU is usable.
+
+Try one chapter MP3 (nothing is uploaded anywhere):
+```
+audio\.venv\Scripts\python.exe audio\transcribe.py "C:\path\chapter01.mp3" audio\out.json
+cd ocr
+node align-check.mjs ..\audio\out.json "C:\path\book.pdf"
+```
+It prints how much of the chapter matched the book text and spot checks of time against words. `node dev/test-align.mjs` checks the matching code itself with made-up data.
+
 ## Reading together (live read)
 
 On a class page, **Reading together**: choose a book and chapter, **Start reading**. The console has Play/Pause (also the space bar), speed in words a minute, "click a line to move the class there", release another chapter (tick "Keep earlier chapters open" so students can look back), **Projector view** (big text, Esc to leave) and End. Students' Chromebooks switch to the reading by themselves (they ask the server every 2 seconds) and highlight the line the class is on; scrolling away shows "Back to where the class is". Each person has their own Reading settings (size, font, spacing, colours, highlight, scrolling), saved on that device. Students receive only the released chapter, never the book. This needs the new `sessions` table: run `dev\update-server.ps1` as usual (migrations run on restart).

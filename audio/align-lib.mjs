@@ -1,0 +1,200 @@
+// Matches what a speech recogniser heard (words with times) to the book's own text, so every word of the book gets a time.
+// Pure functions, no packages. The recogniser is rough (it mishears, skips, invents); the book text is exact. We trust the book
+// for the words and the recogniser only for the time, and tolerate a narrator's extra words and the recogniser's mistakes.
+
+const ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+function numberWords(n) {
+  if (n < 20) return [ONES[n]];
+  if (n < 100) return [TENS[Math.floor(n / 10)]].concat(n % 10 ? [ONES[n % 10]] : []);
+  if (n < 1000) return [ONES[Math.floor(n / 100)], 'hundred'].concat(n % 100 ? numberWords(n % 100) : []);
+  if (n < 10000) return numberWords(Math.floor(n / 1000)).concat(['thousand'], n % 1000 ? numberWords(n % 1000) : []);
+  return [String(n)];
+}
+
+// "Don't," -> "dont".  "6" -> "six".  A token with no letters or digits (a dash) -> [] (it takes the time of its neighbours).
+export function normalize(token) {
+  let t = String(token).toLowerCase().replace(/['’‘`]/g, '').replace(/[^a-z0-9\u00c0-\u024f]+/g, ' ').trim();
+  if (!t) return [];
+  return t.split(/\s+/).flatMap(w => (/^\d{1,4}$/.test(w) ? numberWords(Number(w)) : [w]));
+}
+
+export const tokensOf = text => String(text).split(/\s+/).filter(Boolean);
+
+function similar(a, b) {
+  if (a === b) return true;
+  if (a.length < 4 || b.length < 4) return false;
+  // one edit away on longer words ("counted" / "counting" no; "gulls" / "gull" yes)
+  if (Math.abs(a.length - b.length) > 2) return false;
+  const d = editDistance(a, b, 2);
+  return d <= (a.length >= 7 ? 2 : 1);
+}
+function editDistance(a, b, cap) {
+  const m = a.length, n = b.length;
+  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    const cur = [i];
+    let low = i;
+    for (let j = 1; j <= n; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (cur[j] < low) low = cur[j];
+    }
+    if (low > cap) return cap + 1;
+    prev = cur;
+  }
+  return prev[n];
+}
+
+// Longest chain of points whose first and second numbers both increase. points: [[a, b], ...] sorted by a.
+function chain(points) {
+  const tails = [], link = new Array(points.length).fill(-1);
+  const tailAt = [];
+  points.forEach((p, i) => {
+    let lo = 0, hi = tails.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (points[tails[mid]][1] < p[1]) lo = mid + 1; else hi = mid; }
+    if (lo > 0) link[i] = tails[lo - 1];
+    tails[lo] = i;
+  });
+  const out = [];
+  for (let i = tails.length ? tails[tails.length - 1] : -1; i >= 0; i = link[i]) out.push(points[i]);
+  return out.reverse();
+}
+
+// Word-by-word alignment of two short lists. Returns pairs [asrIndex, bookIndex] that agree. freeStart / freeEnd let the book side begin
+// or end anywhere (used at the ends of a recording, where the narrator may read an intro that is not in the book).
+function dp(asr, book, freeStart, freeEnd) {
+  const n = asr.length, m = book.length;
+  if (!n || !m) return [];
+  const W = m + 1;
+  const cost = new Float32Array((n + 1) * W);
+  const back = new Uint8Array((n + 1) * W);     // 1 diagonal, 2 skip asr word, 3 skip book word
+  for (let j = 1; j <= m; j++) { cost[j] = freeStart ? 0 : j; back[j] = 3; }
+  for (let i = 1; i <= n; i++) {
+    cost[i * W] = i; back[i * W] = 2;
+    for (let j = 1; j <= m; j++) {
+      const same = asr[i - 1] === book[j - 1];
+      const diag = cost[(i - 1) * W + j - 1] + (same ? 0 : similar(asr[i - 1], book[j - 1]) ? 0.4 : 1.6);
+      const skipAsr = cost[(i - 1) * W + j] + 1;
+      const skipBook = cost[i * W + j - 1] + 1;
+      let best = diag, how = 1;
+      if (skipAsr < best) { best = skipAsr; how = 2; }
+      if (skipBook < best) { best = skipBook; how = 3; }
+      cost[i * W + j] = best; back[i * W + j] = how;
+    }
+  }
+  let i = n, j = m;
+  if (freeEnd) { let low = Infinity; for (let k = 0; k <= m; k++) if (cost[n * W + k] < low) { low = cost[n * W + k]; j = k; } }
+  const pairs = [];
+  while (i > 0 && j > 0) {
+    const how = back[i * W + j];
+    if (how === 1) { if (asr[i - 1] === book[j - 1] || similar(asr[i - 1], book[j - 1])) pairs.push([i - 1, j - 1]); i--; j--; }
+    else if (how === 2) i--;
+    else j--;
+  }
+  return pairs.reverse();
+}
+
+const GRAM = 4;
+const MAX_DP = 1500000;   // cells: bigger gaps are filled by even spacing instead
+
+// book: the whole book as one list of tokens (whitespace-separated, as the page counts them).
+// heard: [{ w, start, end }] for one recording.
+// Returns { from, to, times, matchedBook, matchedHeard, heardCount, coverage, gaps } or { found: false }.
+//   from..to: the book tokens this recording reads (inclusive). times[k]: second at which book token from+k is spoken.
+export function align(book, heard) {
+  const bookWords = [], bookAt = [];          // the book as normalised words, and which token each came from
+  book.forEach((tok, t) => normalize(tok).forEach(w => { bookWords.push(w); bookAt.push(t); }));
+  const hw = [], ht = [];
+  heard.forEach(h => normalize(h.w).forEach(w => { hw.push(w); ht.push(h); }));
+  if (hw.length < GRAM * 2 || bookWords.length < GRAM) return { found: false, reason: 'too little to match' };
+
+  // 1. anchors: 4-word runs that occur exactly once in the whole book
+  const seen = new Map();
+  for (let i = 0; i + GRAM <= bookWords.length; i++) {
+    const key = bookWords.slice(i, i + GRAM).join(' ');
+    seen.set(key, seen.has(key) ? -1 : i);
+  }
+  const hits = [];
+  for (let i = 0; i + GRAM <= hw.length; i++) {
+    const at = seen.get(hw.slice(i, i + GRAM).join(' '));
+    if (at !== undefined && at >= 0) hits.push([i, at]);
+  }
+  // keep a consistent chain, then drop any anchor that jumps far from its neighbours' pace (a lucky repeat elsewhere in the book)
+  let anchors = chain(hits);
+  if (anchors.length < 3) return { found: false, reason: 'could not find this recording in the book' };
+  const pace = anchors.filter((a, k) => k === 0 || Math.abs((a[1] - anchors[k - 1][1]) - (a[0] - anchors[k - 1][0])) < 400);
+  anchors = pace;
+
+  // 2. matched pairs: every word of every anchor, in order
+  const pairs = [];
+  let lastH = -1;
+  anchors.forEach(([h, b]) => { for (let k = 0; k < GRAM; k++) if (h + k > lastH) { pairs.push([h + k, b + k]); lastH = h + k; } });
+
+  // 3. fill between anchors (and a little beyond the first and last) by word-level alignment
+  const filled = [];
+  const gap = (hFrom, hTo, bFrom, bTo, freeStart, freeEnd) => {
+    if (hTo <= hFrom || bTo <= bFrom) return;
+    if ((hTo - hFrom) * (bTo - bFrom) > MAX_DP) return;
+    dp(hw.slice(hFrom, hTo), bookWords.slice(bFrom, bTo), freeStart, freeEnd).forEach(([a, b]) => filled.push([hFrom + a, bFrom + b]));
+  };
+  const first = pairs[0], last = pairs[pairs.length - 1];
+  gap(0, first[0], Math.max(0, first[1] - Math.round(first[0] * 1.5) - 12), first[1], true, false);
+  for (let k = 1; k < pairs.length; k++) gap(pairs[k - 1][0] + 1, pairs[k][0], pairs[k - 1][1] + 1, pairs[k][1], false, false);
+  const tailH = hw.length - 1 - last[0];
+  gap(last[0] + 1, hw.length, last[1] + 1, Math.min(bookWords.length, last[1] + 1 + Math.round(tailH * 1.5) + 12), false, true);
+  const all = pairs.concat(filled).sort((a, b) => a[1] - b[1]);
+  // each book word once, in step
+  const match = [];
+  let ph = -1;
+  all.forEach(p => { if (p[0] > ph && (!match.length || p[1] > match[match.length - 1][1])) { match.push(p); ph = p[0]; } });
+
+  // 4. a time for every book token in the covered range
+  const fromTok = bookAt[match[0][1]], toTok = bookAt[match[match.length - 1][1]];
+  const startOf = new Map();          // book token -> [start, end] of the first matched word in it
+  match.forEach(([h, b]) => { const t = bookAt[b]; if (!startOf.has(t)) startOf.set(t, [ht[h].start, ht[h].end]); });
+  const times = new Array(toTok - fromTok + 1).fill(null);
+  startOf.forEach((v, t) => { times[t - fromTok] = v[0]; });
+  const gaps = [];
+  let k = 0;
+  while (k < times.length) {
+    if (times[k] !== null) { k++; continue; }
+    let e = k; while (e < times.length && times[e] === null) e++;
+    const before = k > 0 ? startOf.get(fromTok + k - 1)[1] : null, after = e < times.length ? times[e] : null;
+    const t0 = before === null ? after : before, t1 = after === null ? before : after;
+    const run = e - k;
+    for (let q = 0; q < run; q++) times[k + q] = t0 + (t1 - t0) * (q + 0.5) / run;
+    if (t1 - t0 > 3 && run > 3) gaps.push({ fromToken: fromTok + k, toToken: fromTok + e - 1, seconds: Math.round((t1 - t0) * 10) / 10 });
+    k = e;
+  }
+  const matchedBook = startOf.size;
+  return {
+    found: true, from: fromTok, to: toTok, times: times,
+    matchedBook: matchedBook, matchedHeard: match.length, heardCount: hw.length,
+    coverage: matchedBook / (toTok - fromTok + 1),          // of the book words this recording reads, the share that were actually heard
+    heardUsed: match.length / hw.length,                    // of what was heard, the share that matched the book
+    gaps: gaps,
+  };
+}
+
+// Several recordings, in order, for one stretch of the book.
+// recordings: [{ name, duration, result }] (result from align). range: [fromToken, toToken] of the stretch (a chapter or Part).
+// Returns { files: [{ name, duration, offset }], times: [seconds on the joined timeline, one per token of the range], covered }.
+export function assemble(recordings, range) {
+  const used = recordings.filter(r => r.result && r.result.found && r.result.to >= range[0] && r.result.from <= range[1])
+    .sort((a, b) => a.result.from - b.result.from);
+  let offset = 0;
+  const files = [], times = new Array(range[1] - range[0] + 1).fill(null);
+  used.forEach(r => {
+    files.push({ name: r.name, duration: r.duration, offset: offset });
+    for (let t = Math.max(range[0], r.result.from); t <= Math.min(range[1], r.result.to); t++) times[t - range[0]] = offset + r.result.times[t - r.result.from];
+    offset += r.duration;
+  });
+  let covered = 0;
+  times.forEach(t => { if (t !== null) covered++; });
+  // words no recording read (an epigraph, say) wait with the word before them
+  let prev = null;
+  for (let i = 0; i < times.length; i++) { if (times[i] === null) times[i] = prev; else prev = times[i]; }
+  const firstKnown = times.find(t => t !== null);
+  for (let i = 0; i < times.length && times[i] === null; i++) times[i] = firstKnown === undefined ? 0 : firstKnown;
+  return { files: files, times: times, covered: covered / times.length };
+}
