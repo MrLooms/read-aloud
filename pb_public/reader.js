@@ -6,7 +6,7 @@
   /* ---------- reading settings (kept on this device only) ---------- */
 
   const KEY = 'read-aloud-prefs';
-  const DEFAULTS = { size: 1.3, font: 'default', spacing: 1.7, letters: 0, theme: 'light', motion: 'auto', hl: 'band' };
+  const DEFAULTS = { size: 1.3, font: 'default', spacing: 1.7, letters: 0, theme: 'light', motion: 'auto', hl: 'band', follow: 'line' };
   const FONTS = { default: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', easy: 'Verdana, "Trebuchet MS", Tahoma, sans-serif', serif: 'Georgia, "Times New Roman", serif' };
   const THEMES = {
     light: ['#ffffff', '#1d2433', '#ffe58a', '#1d2433', 'White'],
@@ -46,7 +46,8 @@
       '<div><label for="pf-letters">Letter spacing</label><select id="pf-letters" data-pref="letters" data-num="1">' +
         [0, 0.05, 0.12].map(v => '<option value="' + v + '"' + (prefs.letters === v ? ' selected' : '') + '>' + ({ 0: 'Normal', 0.05: 'Wide', 0.12: 'Extra wide' }[v]) + '</option>').join('') + '</select></div>' +
       '<div><label for="pf-theme">Colours</label><select id="pf-theme" data-pref="theme">' + opt(THEMES, prefs.theme, k => THEMES[k][4]) + '</select></div>' +
-      '<div><label for="pf-hl">Highlight</label><select id="pf-hl" data-pref="hl">' + opt({ band: 1, underline: 1, bar: 1 }, prefs.hl, k => ({ band: 'Coloured band', underline: 'Underline', bar: 'Side bar' }[k])) + '</select></div>' +
+      '<div><label for="pf-follow">Highlight follows</label><select id="pf-follow" data-pref="follow">' + opt({ line: 1, word: 1, both: 1 }, prefs.follow, k => ({ line: 'The whole line', word: 'Word by word', both: 'Line and word' }[k])) + '</select></div>' +
+      '<div><label for="pf-hl">Highlight style</label><select id="pf-hl" data-pref="hl">' + opt({ band: 1, underline: 1, bar: 1 }, prefs.hl, k => ({ band: 'Coloured band', underline: 'Underline', bar: 'Side bar' }[k])) + '</select></div>' +
       '<div><label for="pf-motion">Scrolling</label><select id="pf-motion" data-pref="motion">' + opt({ auto: 1, reduce: 1, smooth: 1 }, prefs.motion, k => ({ auto: 'Follow my device setting', reduce: 'Jump (no animation)', smooth: 'Glide' }[k])) + '</select></div>' +
       '</div></details>';
   }
@@ -90,7 +91,7 @@
     applyPrefs();
     const spans = Array.prototype.slice.call(body.querySelectorAll('.w'));
     let lineOf = [], lineFirst = [], lineEnd = [];   // word -> line number; line -> first and last word
-    let shown = -1, follow = true, lastWord = -1, tick = null, ro = null;
+    let shown = -1, shownWord = -1, follow = true, lastWord = -1, tick = null, ro = null;
     const back = document.createElement('button');
     back.type = 'button'; back.className = 'backlive'; back.hidden = true; back.textContent = '↓ Back to where the class is';
     root.appendChild(back);
@@ -103,16 +104,20 @@
         if (top === null || Math.abs(y - top) > 4) { line++; top = y; lineFirst[line] = i; }
         lineOf[i] = line; lineEnd[line] = i;
       });
-      shown = -1;
+      shown = -1; shownWord = -1;
       update(true);
     }
 
-    function paint(line) {
-      body.querySelectorAll('.w.hl').forEach(s => s.classList.remove('hl', 'hl-first', 'hl-last'));
+    // What is lit depends on the reader's setting: the whole line, just the word, or the line with the word picked out.
+    function paint(line, word) {
+      body.querySelectorAll('.w.hl, .w.hl-word').forEach(s => s.classList.remove('hl', 'hl-first', 'hl-last', 'hl-word'));
       if (line < 0) return;
+      const mode = prefs.follow || 'line';
+      if (mode === 'word') { spans[word].classList.add('hl', 'hl-first', 'hl-last'); return; }
       for (let i = lineFirst[line]; i <= lineEnd[line]; i++) spans[i].classList.add('hl');
       spans[lineFirst[line]].classList.add('hl-first');
       spans[lineEnd[line]].classList.add('hl-last');
+      if (mode === 'both') spans[word].classList.add('hl-word');
     }
 
     function scrollTo(line) {
@@ -131,21 +136,23 @@
     function update(force) {
       if (!root.isConnected) { unmount(); return; }
       const pos = opts.clock ? opts.clock() : null;
-      if (pos === null || !spans.length) { if (shown !== -1) { paint(-1); shown = -1; } return; }
+      if (pos === null || !spans.length) { if (shown !== -1) { paint(-1, -1); shown = -1; shownWord = -1; } return; }
       const word = Math.max(0, Math.min(spans.length - 1, Math.floor(pos)));
       lastWord = word;
       const line = lineOf[word];
       if (line === undefined) return;
-      if (line !== shown || force) {
-        shown = line; paint(line);
-        if (follow) scrollTo(line);
+      const perWord = (prefs.follow || 'line') !== 'line';
+      if (line !== shown || force || (perWord && word !== shownWord)) {
+        const lineMoved = line !== shown || force;
+        shown = line; shownWord = word; paint(line, word);
+        if (follow && lineMoved) scrollTo(line);
       }
       back.hidden = follow || !opts.clock;
     }
 
     function stopFollowing() { if (follow && opts.clock && Date.now() - programmatic > 900) { follow = false; update(); } }
     ['wheel', 'touchmove', 'keydown'].forEach(t => window.addEventListener(t, stopFollowing, { passive: true }));
-    back.addEventListener('click', () => { follow = true; shown = -1; update(true); });
+    back.addEventListener('click', () => { follow = true; shown = -1; shownWord = -1; update(true); });
 
     if (opts.onPick) body.addEventListener('click', e => {
       const s = e.target.closest('.w');
@@ -161,7 +168,7 @@
 
     active = {
       relayout: () => layout(),
-      jump: () => { follow = true; shown = -1; update(true); },
+      jump: () => { follow = true; shown = -1; shownWord = -1; update(true); },
       words: spans.length,
       destroy: () => {
         clearInterval(tick);
