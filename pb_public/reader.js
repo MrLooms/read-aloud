@@ -91,7 +91,7 @@
     applyPrefs();
     const spans = Array.prototype.slice.call(body.querySelectorAll('.w'));
     let lineOf = [], lineFirst = [], lineEnd = [];   // word -> line number; line -> first and last word
-    let shown = -1, shownWord = -1, follow = true, lastWord = -1, tick = null, ro = null;
+    let lit = [], shown = -1, shownWord = -1, follow = true, lastWord = -1, tick = null, ro = null;
     const back = document.createElement('button');
     back.type = 'button'; back.className = 'backlive'; back.hidden = true; back.textContent = '↓ Back to where the class is';
     root.appendChild(back);
@@ -110,14 +110,15 @@
 
     // What is lit depends on the reader's setting: the whole line, just the word, or the line with the word picked out.
     function paint(line, word) {
-      body.querySelectorAll('.w.hl, .w.hl-word').forEach(s => s.classList.remove('hl', 'hl-first', 'hl-last', 'hl-word'));
+      lit.forEach(s => s.classList.remove('hl', 'hl-first', 'hl-last', 'hl-word'));
+      lit = [];
       if (line < 0) return;
       const mode = prefs.follow || 'line';
-      if (mode === 'word') { spans[word].classList.add('hl', 'hl-first', 'hl-last'); return; }
-      for (let i = lineFirst[line]; i <= lineEnd[line]; i++) spans[i].classList.add('hl');
+      if (mode === 'word') { spans[word].classList.add('hl', 'hl-first', 'hl-last'); lit = [spans[word]]; return; }
+      for (let i = lineFirst[line]; i <= lineEnd[line]; i++) { spans[i].classList.add('hl'); lit.push(spans[i]); }
       spans[lineFirst[line]].classList.add('hl-first');
       spans[lineEnd[line]].classList.add('hl-last');
-      if (mode === 'both') spans[word].classList.add('hl-word');
+      if (mode === 'both') { spans[word].classList.add('hl-word'); lit.push(spans[word]); }
     }
 
     function scrollTo(line) {
@@ -163,7 +164,15 @@
 
     if (window.ResizeObserver) { ro = new ResizeObserver(() => layout()); ro.observe(body); }
     else window.addEventListener('resize', layout);
-    tick = setInterval(() => update(false), 250);
+    // The line only changes a few times a second, so a quarter-second check is plenty. A word can last under a quarter of a second,
+    // so when the highlight follows words the check runs on every screen frame instead (nothing is skipped).
+    let stopped = false;
+    const run = () => {
+      if (stopped) return;
+      update(false);
+      tick = (prefs.follow || 'line') === 'line' ? setTimeout(run, 250) : requestAnimationFrame(run);
+    };
+    run();
     layout();
 
     active = {
@@ -171,7 +180,7 @@
       jump: () => { follow = true; shown = -1; shownWord = -1; update(true); },
       words: spans.length,
       destroy: () => {
-        clearInterval(tick);
+        stopped = true; clearTimeout(tick); cancelAnimationFrame(tick);
         if (ro) ro.disconnect(); else window.removeEventListener('resize', layout);
         ['wheel', 'touchmove', 'keydown'].forEach(t => window.removeEventListener(t, stopFollowing));
       },
