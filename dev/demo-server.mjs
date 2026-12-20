@@ -20,7 +20,16 @@ const fakeAi = http.createServer((req, res) => {
   let raw = '';
   req.on('data', d => { raw += d; });
   req.on('end', () => {
-    const paras = JSON.parse(JSON.parse(raw).messages[0].content);
+    const content = JSON.parse(raw).messages[0].content;
+    res.setHeader('content-type', 'application/json');
+    if (Array.isArray(content)) {                                   // a page picture: answer with made-up page text
+      const n = Number(/Page (\d+) of/.exec(content.find(c => c.type === 'text').text)[1]);
+      const page = n % 3 === 2
+        ? { blocks: [{ kind: 'heading', text: 'PLACE ' + n }, { kind: 'heading', text: 'PART ' + ['I', 'II', 'III', 'IV', 'V'][Math.floor(n / 3)] }], continues_previous: false, continues_next: false }
+        : { blocks: [{ kind: 'paragraph', text: 'Made-up demo text for page ' + n + '. '.repeat(1) + 'The harbour was quiet and the gulls were counted twice before breakfast, as they always were. '.repeat(6) }], continues_previous: false, continues_next: false };
+      return res.end(JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(page) }], usage: { input_tokens: 2500, output_tokens: 300 } }));
+    }
+    const paras = JSON.parse(content);
     const fix = p => p.replace(/\bChaptcr\b/g, 'Chapter').replace(/\brn(?=orning)/g, 'm').replace(/\bPart l\b/g, 'Part 1');
     res.setHeader('content-type', 'application/json');
     res.end(JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ paragraphs: paras.map(fix) }) }] }));

@@ -62,8 +62,23 @@
     // Offer the AI clean-up only when this server has it switched on.
     Net.call('apiTeacherAiReady').then(r => {
       const slot = document.getElementById('aislot');
-      if (r && r.ready && slot) slot.innerHTML = '<label class="check"><input type="checkbox" id="bai" checked> Fix scan reading mistakes with AI (scanned books only)</label>' +
-        '<p class="muted">After a scan is read, the book text (nothing about students) is sent to the Claude AI service to fix wrong letters and missing commas. It only corrects, it does not rewrite. You still see the result before saving.</p>';
+      if (r && r.ready && slot) {
+        slot.innerHTML = '<label for="bscan">If the PDF is pictures of pages (a scan)</label>' +
+          '<div class="row"><select id="bscan" style="width:auto"><option value="vision">AI reads the page pictures (best)</option><option value="ocr">Plain letter reading (OCR)</option></select>' +
+          '<select id="bmodel" style="width:auto"><option value="haiku">Haiku 5.5 (cheapest)</option><option value="sonnet">Sonnet 5.5 (more careful, costs more)</option></select></div>' +
+          '<p class="muted" id="bscanhelp"></p>' +
+          '<label class="check" id="baiwrap"><input type="checkbox" id="bai" checked> Then fix leftover mistakes with AI</label>';
+        const sync = () => {
+          const vision = document.getElementById('bscan').value === 'vision';
+          document.getElementById('bmodel').style.display = vision ? '' : 'none';
+          document.getElementById('baiwrap').style.display = vision ? 'none' : '';
+          document.getElementById('bscanhelp').textContent = vision
+            ? 'Each page picture is sent to the Claude AI, which reads it like a person would: it finds chapter and part pages even when they are pictures, and keeps the punctuation. Only the book pages are sent, nothing about students. Roughly under a dollar for a novel with Haiku, a few dollars with Sonnet. The cost is shown when it finishes.'
+            : 'The server reads the letters itself. Poor scans have mistakes, and chapter pages made of pictures may be missed. The option below sends the text (not the pictures) to the AI to fix mistakes.';
+        };
+        document.getElementById('bscan').addEventListener('change', sync);
+        sync();
+      }
     }, () => {});
   }
 
@@ -111,9 +126,17 @@
   // A scan (pictures of pages): the server reads the letters. The book is sent to this server only, and deleted from it when done.
   async function readOnServer(file) {
     const progress = text => { const box = document.getElementById('progress'); if (box) box.textContent = text; };
-    if (!confirm('This PDF is pictures of pages, so the letters have to be read by the server. That takes a few minutes for a whole book.\n\nThe file is sent to this server only, and deleted from it as soon as the text is ready. Continue?')) throw new Error('Cancelled. Nothing was sent.');
+    const pick = document.getElementById('bscan');
+    const vision = !!pick && pick.value === 'vision';
+    const model = vision ? document.getElementById('bmodel').value : '';
+    const asked = vision
+      ? 'This PDF is pictures of pages. Each page will be sent to the Claude AI (Anthropic) to be read. It takes several minutes for a whole book and costs a small amount on the server\'s AI account.\n\nThe PDF itself is deleted from the server as soon as the text is ready. Continue?'
+      : 'This PDF is pictures of pages, so the letters have to be read by the server. That takes a few minutes for a whole book.\n\nThe file is sent to this server only, and deleted from it as soon as the text is ready. Continue?';
+    if (!confirm(asked)) throw new Error('Cancelled. Nothing was sent.');
     progress('Sending the book to the server…');
     const form = new FormData();
+    form.append('mode', vision ? 'vision' : 'ocr');
+    if (model) form.append('model', model);
     form.append('file', file, file.name);
     const sent = await Net.upload('/api/ra-ocr', form);
     const started = Date.now();
@@ -128,6 +151,12 @@
     }
     progress('Finding chapters…');
     const got = await Net.call('apiTeacherOcrResult', sent.job);
+    if (got.mode === 'vision') {
+      const seen = Ingest.parasFromVision(got.pages);
+      seen.info = { pages: got.pages.length, rawWords: seen.reduce((t, p) => t + Ingest.words(p.t), 0) };
+      seen.vision = { usage: got.usage || {}, model: got.model || '', failed: seen.failed };
+      return seen;
+    }
     const paras = Ingest.paragraphsFromPages(Ingest.stripRunning(got.pages));
     paras.info = { pages: got.pages.length, rawWords: paras.reduce((t, p) => t + Ingest.words(p.t), 0) };
     paras.scanned = true;
@@ -172,6 +201,16 @@
     return { paras: out, note: stopped ? 'The AI clean-up stopped early (' + stopped + '). The parts it did not reach are the plain scan text.' : 'The AI fixed reading mistakes in ' + num(changed) + ' of ' + num(paras.length) + ' paragraphs. Read it over, it can still miss things.' };
   }
 
+  // What the AI reading cost, roughly (price per million tokens, input and output), and any pages it could not read.
+  const PRICE = { 'claude-haiku-5-5': [0.10, 0.50], 'claude-sonnet-5-5': [2, 10] };
+  function visionNote(v, info) {
+    const p = PRICE[v.model];
+    const dollars = p ? ((v.usage.input || 0) * p[0] + (v.usage.output || 0) * p[1]) / 1e6 : 0;
+    const cost = !p ? '' : dollars < 0.01 ? ' It cost under 1 cent.' : ' It cost about $' + dollars.toFixed(2) + '.';
+    const failed = v.failed && v.failed.length ? ' Pages that could not be read (marked in the text): ' + v.failed.join(', ') + '.' : '';
+    return 'The AI read ' + info.pages + ' pages.' + cost + ' It copies the page as printed, so skim a few chapters against the book.' + failed;
+  }
+
   async function readBook(form) {
     const { $, val } = ui();
     const file = $('#bfile').files[0];
@@ -192,6 +231,7 @@
       throw new Error('Read ' + (i ? i.pages + ' pages and ' + i.rawWords + ' words' : 'the file') + ', but could not find ' + MIN_WORDS + ' words of story text. Please tell the developer about this file.');
     }
     let aiNote = '';
+    if (paras.vision) aiNote = visionNote(paras.vision, paras.info);
     const wantAi = document.getElementById('bai');
     if (paras.scanned && wantAi && wantAi.checked) { const r = await aiPass(paras); paras = r.paras; aiNote = r.note; }
     const settings = readSettings('b');

@@ -103,6 +103,28 @@
     return joinLines(marked);
   }
 
+  // Pages read by the AI (ocr/vision-lib.mjs): each page is { blocks: [{ kind: heading|paragraph, text }], continuesPrev, continuesNext, failed }.
+  // Headings become big lines; a paragraph cut by a page break is joined. Pages that could not be read leave a note to fix by hand.
+  function parasFromVision(pages) {
+    const paras = [];
+    const failed = [];
+    let open = false;                                        // the last paragraph carries on at the top of the next page
+    pages.forEach((page, i) => {
+      if (page.failed) { paras.push({ t: '[Page ' + (i + 1) + ' could not be read. Type it in here.]', big: false }); failed.push(i + 1); open = false; return; }
+      const blocks = (page.blocks || []).map(b => ({ kind: b.kind, t: String(b.text || '').replace(/\s+/g, ' ').trim() })).filter(b => b.t);
+      blocks.forEach((b, k) => {
+        if (b.kind === 'heading') { paras.push({ t: b.t, big: true }); open = false; return; }
+        const last = paras[paras.length - 1];
+        if (k === 0 && open && page.continuesPrev && last && !last.big) {
+          last.t = /[A-Za-z]-$/.test(last.t) && /^[a-z]/.test(b.t) ? last.t.slice(0, -1) + b.t : last.t + ' ' + b.t;
+        } else paras.push({ t: b.t, big: false });
+        open = k === blocks.length - 1 && !!page.continuesNext;
+      });
+    });
+    paras.failed = failed;
+    return paras;
+  }
+
   function joinLines(marked) {
     const paras = [];
     let cur = null;
@@ -302,7 +324,7 @@
     });
     heads.forEach(h => {
       h.start = h.i + 1;
-      if (!h.rest && (h.label.indexOf('Chapter') === 0 || SPECIAL.test(h.label))) {
+      if (!h.rest && (h.label.indexOf('Chapter') === 0 || SPECIAL.test(h.label) || (/^(Part|Book) /.test(h.label) && paras[h.i + 1] && paras[h.i + 1].big))) {
         const title = titleAfter(paras, h.i);
         if (title && !heads.some(o => o.i === h.i + 1) && !skip[h.i + 1]) { h.rest = title; h.start = h.i + 2; }
       }
@@ -415,7 +437,7 @@
 
   const api = {
     words: words, linesFromItems: linesFromItems, stripRunning: stripRunning, paragraphsFromPages: paragraphsFromPages,
-    paragraphsFromText: paragraphsFromText, stripGutenberg: stripGutenberg, detectChapters: detectChapters,
+    parasFromVision: parasFromVision, paragraphsFromText: paragraphsFromText, stripGutenberg: stripGutenberg, detectChapters: detectChapters,
     splitPassages: splitPassages, splitInHalf: splitInHalf, buildDraft: buildDraft,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

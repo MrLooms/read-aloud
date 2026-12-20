@@ -45,6 +45,12 @@ function upload(e) {
     if (e.app.findRecordsByFilter('ocr_jobs', 'teacher = {:t} && created > {:s}', '', 0, 0, { t: teacher.id, s: since }).length >= MAX_ACTIVE) {
       throw problem('You already have scans being read. Wait for them to finish first.', 429);
     }
+    // "vision": the pages are read by the AI by sight. Anything else: the letters are read here (OCR).
+    let vision = null;
+    if (String(e.request.formValue('mode') || '') === 'vision') {
+      vision = require(`${__hooks}/ai_lib.js`).visionConfig(String(e.request.formValue('model') || 'haiku'));
+      if (!vision) throw problem('AI reading is not set up on this server.', 503);
+    }
     let files = [];
     try { files = e.findUploadedFiles('file'); } catch (err) { /* none */ }
     if (!files.length) throw problem('Choose a PDF to read.');
@@ -54,7 +60,7 @@ function upload(e) {
     record.set('file', files[0]);
     try { e.app.save(record); } catch (err) { throw problem('That file could not be accepted. It must be a PDF, under 90 MB.'); }
     const path = `${e.app.dataDir()}/storage/${record.collection().id}/${record.id}/${record.getString('file')}`;
-    const res = call('POST', '/jobs', { id: record.id, file: path }, 20);
+    const res = call('POST', '/jobs', { id: record.id, file: path, vision: vision }, 20);
     if (res.statusCode !== 200 && res.statusCode !== 202) {
       e.app.delete(record);
       if (res.statusCode === 429) throw problem((res.json && res.json.message) || 'The reader is busy. Please try again in a few minutes.', 429);

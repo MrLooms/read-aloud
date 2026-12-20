@@ -118,4 +118,12 @@ function tidy(ctx, input) {
   return { paragraphs: result, changed: changed, kept: paragraphs.length - changed, ok: true };
 }
 
-module.exports = { ready: ready, tidy: tidy };
+// Reading scanned pages by sight (see ocr/vision-lib.mjs): the teacher picks a cheaper or a more accurate model.
+const VISION_MODELS = { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-5' };
+function visionConfig(choice) {
+  const cfg = config();
+  if (!cfg) return null;
+  return { key: cfg.key, url: cfg.url, model: VISION_MODELS[choice] || VISION_MODELS.haiku };
+}
+
+module.exports = { ready: ready, tidy: tidy, visionConfig: visionConfig };

@@ -12,6 +12,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { ocrPdf } from './ocr-lib.mjs';
+import { visionPdf } from './vision-lib.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const env = process.env;
@@ -54,10 +55,9 @@ async function work() {
   job.state = 'running';
   job.startedAt = Date.now();
   try {
-    const result = await ocrPdf(job.file, {
-      onProgress: p => { job.done = p.done; job.pages = p.pages; },
-      isCancelled: () => job.cancelled,
-    });
+    const hooks = { onProgress: p => { job.done = p.done; job.pages = p.pages; }, isCancelled: () => job.cancelled };
+    // A "vision" job sends page pictures to the AI (key and model came with the job); otherwise the letters are read here.
+    const result = job.vision ? await visionPdf(job.file, Object.assign({ vision: job.vision }, hooks)) : await ocrPdf(job.file, hooks);
     if (!job.cancelled) {
       fs.writeFileSync(resultFile(job.id), JSON.stringify(result));
       job.state = 'done';
@@ -68,6 +68,7 @@ async function work() {
     job.message = job.cancelled ? 'Cancelled.' : String(e && e.message || e).slice(0, 300);
     console.error('job ' + job.id + ' failed: ' + (e && e.stack || e));
   } finally {
+    delete job.vision;                                   // the key is not kept
     running = false;
     setImmediate(work);
   }
@@ -120,7 +121,10 @@ const server = http.createServer(async (req, res) => {
       if (!file || !fs.existsSync(file)) return send(res, 400, { message: 'That file is not there.' });
       if (fs.statSync(file).size > MAX_FILE) return send(res, 400, { message: 'That file is too big.' });
       if (queue.length >= MAX_QUEUE) return send(res, 429, { message: 'The reader is busy. Please try again in a few minutes.' });
-      const job = { id: id, state: 'queued', done: 0, pages: 0, message: '', file: file, cancelled: false };
+      const v = body.vision;
+      const vision = v && typeof v === 'object' ? { key: String(v.key || ''), url: String(v.url || ''), model: String(v.model || '') } : null;
+      if (v && (!vision.key || !/^https?:\/\//.test(vision.url) || !vision.model)) return send(res, 400, { message: 'Bad AI settings.' });
+      const job = { id: id, state: 'queued', done: 0, pages: 0, message: '', file: file, cancelled: false, vision: vision };
       jobs.set(id, job);
       queue.push(job);
       setImmediate(work);

@@ -81,6 +81,10 @@ Then add `READALOUD_KEY` = the contents of `portal-key.txt` to the portal's Scri
 
 On the server: `powershell -ExecutionPolicy Bypass -File dev\check-server.ps1` lists what is running and which keys are in place, and changes nothing. Add `-TestAi` to also make one tiny real call to the AI (about a hundredth of a cent) and confirm the key works.
 
+## AI reads scanned pages by sight (best for scans, optional)
+
+With `ai-key.txt` in place (see the next section) and the scanned-book reader set up, the Add a book screen offers **"AI reads the page pictures"** for scanned PDFs, with a choice of Haiku 5.5 (cheapest) or Sonnet 5.5 (more careful). Each page is drawn as a picture and sent to the Claude API, which returns the headings and paragraphs. This finds chapter and part pages that are only pictures ("PART I" in white letters on a textured page), keeps the commas and quotes, and ignores running headers and page numbers. When it finishes the page shows roughly what it cost (an estimate from the token counts; the real figure is on console.anthropic.com under Usage). My estimate before measuring: under a dollar for a novel with Haiku, a few dollars with Sonnet. Try 10 pages of your book with each model and keep the cheaper one that reads well. It copies the page as printed, so it can still slip: skim a few chapters against the book. A page that fails after retries is left as "[Page N could not be read]" in the text and named in the notice. "Plain letter reading (OCR)" is still there for when you do not want to send pages to the AI. Environment knobs for the reader: `VISION_PARALLEL` (pages at once, default 4), `VISION_EDGE` (picture size, default 2000). The reader never keeps the key: PocketBase passes it with each job.
+
 ## AI clean-up of scans (optional)
 
 After a scan is read, the page can send the book text to the Claude AI (Haiku 5.5) to fix wrong letters and missing commas, with no approval step; you read the result on the review screen. Only the book text goes out, never anything about students. It costs about 10 cents for a long novel. To switch it on, put an Anthropic API key (from console.anthropic.com) in a file called `ai-key.txt` in the server folder (the folder with `pocketbase.exe`), on one line, then run `dev\restart-server.ps1`. Without the file the option simply does not appear. A paragraph the AI changes too much is ignored and the scan text is kept. There is a limit of about 2.5 million letters per teacher per day.
@@ -127,7 +131,7 @@ The server makes a nightly backup at 3:00 AM into `pb_data\backups` (keeps 14). 
 ## Checks for whoever changes the code
 
 - `node dev/test-accounts.mjs` runs the account rules against a throwaway server (about 40 checks). Run it after every change to `pb_hooks` or `pb_migrations`.
-- `node dev/test-ai.mjs` checks the AI clean-up against a pretend AI (no key or cost). `node dev/test-ocr.mjs` (after `cd ocr && npm install`) sends a scanned PDF through PocketBase and the reader and checks the chapters and wording that come out. About a minute.
+- `node dev/test-vision.mjs` checks reading pages by sight against a pretend AI. `node dev/test-ai.mjs` checks the AI clean-up against a pretend AI (no key or cost). `node dev/test-ocr.mjs` (after `cd ocr && npm install`) sends a scanned PDF through PocketBase and the reader and checks the chapters and wording that come out. About a minute.
 - `node dev/test-books.mjs` runs the book rules (who may see and change a book, limits, deleting), and `node dev/test-ingest.mjs` checks chapter detection and passage splitting. Neither touches real data.
 - `pb_public/vendor` holds pdf.js (Apache licence) so the PDF reader loads from this server, not an outside site. The files end in `.js` on purpose, so every web server sends them as JavaScript.
 - Never commit `pb_data`, passwords, student lists, `portal-key.txt`, `ai-key.txt` or anything in `books/`.
