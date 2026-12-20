@@ -1,5 +1,7 @@
 // Makes a SCANNED-looking PDF (each page is just a picture, no text), for trying server OCR.
-//   node dev/make-scanned-pdf.mjs [output.pdf] [paragraphsPerChapter] [poor]
+//   node dev/make-scanned-pdf.mjs [output.pdf] [paragraphsPerChapter] [poor|good] [parts]
+// "parts" makes chapters start after a picture page like "PART I" (white letters on a grey band over a textured picture), with no
+// "Chapter N" text, like some real books.
 // "poor" makes a bad scan: low resolution, blur, crooked page, uneven shading, specks, heavy JPEG squeeze.
 // Needs the OCR service's packages:  cd ocr && npm install
 import fs from 'node:fs';
@@ -12,6 +14,7 @@ const { createCanvas } = require('@napi-rs/canvas');
 const out = process.argv[2] || 'sample-scan.pdf';
 const per = Number(process.argv[3]) || 9;
 const poor = process.argv[4] === 'poor';
+const withParts = process.argv[5] === 'parts';
 const W = 1275, H = 1650, DPI = 150, PT = DPI / 72;       // 8.5 x 11 inches at 150 dpi
 const LEFT = 1 * DPI, RIGHT = W - 1 * DPI;
 
@@ -40,9 +43,28 @@ const wrap = (text, pt) => {
 newPage();
 font(28, true); ctx.fillText('The Harbour Counters', LEFT, 500);
 font(14); ctx.fillText('a made-up story for testing', LEFT, 560);
-story(per).forEach((c, i) => {
+// A divider page: a mottled grey picture, a small caps line, a grey band with white blocky letters, and a black shape.
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI'];
+const SUBS = ['THE HARBOUR, MORNING', 'FIVE YEARS LATER', 'THE LONG WAY HOME'];
+function dividerPage(n) {
   newPage();
-  font(22, true); ctx.fillText('Chapter ' + (i + 1), LEFT, y + 40); y += 100;
+  const g = ctx;
+  g.fillStyle = '#b4b4b6'; g.fillRect(0, 0, W, H);
+  let r = 99 + n; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
+  for (let k = 0; k < 1800; k++) { g.fillStyle = 'rgba(' + (rnd() < 0.5 ? '255,255,255' : '60,60,60') + ',' + (0.03 + rnd() * 0.07) + ')'; g.beginPath(); g.arc(rnd() * W, rnd() * H, 15 + rnd() * 70, 0, 7); g.fill(); }
+  g.fillStyle = '#1b1b1b'; g.font = 'bold ' + 40 + 'px serif'; g.textAlign = 'center';
+  g.fillText(SUBS[n % SUBS.length], W / 2, 400);
+  g.fillStyle = '#808286'; g.fillRect(0, 480, W, 130);
+  g.fillStyle = '#ffffff'; g.font = '100px Impact, "Arial Black", sans-serif';
+  g.fillText('PART ' + ROMAN[n % ROMAN.length], W / 2, 585);
+  g.fillStyle = '#151515';
+  g.beginPath(); g.moveTo(640, 700); g.bezierCurveTo(520, 860, 450, 1000, 540, 1100); g.lineTo(740, 1100); g.bezierCurveTo(830, 1000, 760, 860, 640, 700); g.fill();
+  g.textAlign = 'left';
+}
+story(per).forEach((c, i) => {
+  if (withParts) { dividerPage(i); newPage(); }
+  else newPage();
+  if (!withParts) { font(22, true); ctx.fillText('Chapter ' + (i + 1), LEFT, y + 40); y += 100; }
   font(18, true); ctx.fillText(c.title, LEFT, y); y += 70;
   c.paragraphs.forEach(p => {
     const lines = wrap(p, 12);

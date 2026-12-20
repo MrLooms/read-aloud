@@ -106,3 +106,17 @@ export function cleanPage(canvas, scale) {
   const em = Math.max(8, Math.round(12 * scale));                    // about the height of a letter in 12 point type
   return { canvas: fromGray(flatten(gray, w, h, em * 3), w, h), angle: angle };
 }
+
+// Divider pages ("PART I" in white letters on a grey band over a textured picture) are not read by the normal pass, because the
+// letters are lighter than their background. These pictures show only the light marks, as black on white: two ways of choosing
+// "light", since scans differ in how white white is.
+export function lightTextPictures(canvas) {
+  const { width: w, height: h } = canvas;
+  const gray = toGray(canvas);
+  const make = test => {
+    const out = new Uint8Array(w * h);
+    for (let i = 0; i < out.length; i++) out[i] = test(gray[i]) ? 0 : 255;
+    return fromGray(out, w, h);
+  };
+  return [make(g => g >= 215), make(g => g >= 238)];
+}

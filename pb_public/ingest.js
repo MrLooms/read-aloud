@@ -64,9 +64,15 @@
   function paragraphsFromPages(pages) {
     const marked = [];
     let prev = null;                                  // the line just before, across pages
+    let afterSparse = false;                          // the page before was a divider or picture page
     pages.forEach(p => {
       const L = p.lines;
       if (!L.length) return;
+      // A page with hardly any words is a title or divider page ("PART I" over a picture): each of its lines stands alone, unless
+      // it carries on a sentence from the page before.
+      const sparse = L.reduce((n, l) => n + words(l.text), 0) < 15 && !(prev && !endsSentence(prev.text) && /^[a-z]/.test(L[0].text));
+      const wasSparse = afterSparse;
+      afterSparse = sparse;
       const size = median(L.map(l => l.size));
       const lefts = L.filter(l => l.text.length > 25).map(l => l.x).sort((a, b) => a - b);
       const left = lefts.length ? lefts[Math.floor(lefts.length * 0.1)] : Math.min.apply(null, L.map(l => l.x));
@@ -80,7 +86,7 @@
         const before = i > 0 ? L[i - 1] : null;
         let brk;
         if (!prev) brk = true;
-        else if (big || prev.big) brk = true;
+        else if (big || prev.big || sparse || (wasSparse && !before)) brk = true;
         else if (before) {
           brk = (gap > 0 && before.y - l.y > gap * 1.45) ||
             (indented && endsSentence(before.text)) ||
@@ -177,7 +183,8 @@
   // before looking for chapters. (Only the first two words are touched, and only when they are close to what a heading looks like.)
   function fixHeading(t) {
     const line = t.replace(/^[^A-Za-z0-9]+/, '').replace(/\s+/g, ' ').trim();
-    const parts = line.split(' ');
+    const glued = /^(chapter|part|book)([0-9]{1,3}|[ivxlIl|!]{1,6})$/i.exec(line);
+    const parts = (glued ? glued[1] + ' ' + glued[2] : line).split(' ');
     const first = parts[0].replace(/[^A-Za-z]/g, '').toLowerCase();
     if (parts.length > 1 && first.length >= 5 && first !== 'chapter' && editDistance(first, 'chapter') <= 2 && /^[A-Za-z]+$/.test(parts[0])) parts[0] = 'Chapter';
     if (parts.length > 1 && /^(chapter|part|book|section)$/i.test(parts[0])) {
@@ -225,6 +232,7 @@
   function detectChapters(paras, marker) {
     const hits = { chapter: [], divider: [], bare: [], special: [], matter: [], marked: [] };
     const wanted = String(marker || '').trim().toLowerCase();
+    const counted = {};
     paras.forEach((p, i) => {
       const raw = p.t.trim();
       if (!raw || raw.length > 100) return;
@@ -238,6 +246,15 @@
         }
       }
       let m = LABELLED.exec(t);
+      // A divider whose number was not read ("PART" alone) takes the next number in order.
+      const lone = !m && /^(chapter|part|book)$/i.exec(t.replace(/[^A-Za-z]/g, ''));
+      if (lone) {
+        const w = lone[1].toLowerCase();
+        counted[w] = (counted[w] || 0) + 1;
+        (w === 'chapter' ? hits.chapter : hits.divider).push({ i: i, label: cap(w) + ' ' + counted[w], rest: '' });
+        return;
+      }
+      if (m) counted[m[1].toLowerCase()] = (counted[m[1].toLowerCase()] || 0) + 1;
       if (m) { (/^chapter$/i.test(m[1]) ? hits.chapter : hits.divider).push({ i: i, label: cap(m[1].toLowerCase()) + ' ' + numberLabel(m[2]), rest: m[3].replace(/[\s.·…]+\d+$/, '').trim() }); return; }
       m = SPECIAL.exec(t);
       if (m) { hits.special.push({ i: i, label: cap(m[1].toLowerCase()), rest: m[2].replace(/[\s.·…]+\d+$/, '').trim() }); return; }
@@ -274,6 +291,15 @@
     // The line after a heading may be its title. Part and book dividers are not story text, so they are skipped.
     const skip = {};
     dividers.forEach(d => { skip[d.i] = true; });
+    // Some books print a place or title in capitals just above "PART I". It belongs to the part, not to the end of the one before.
+    heads.forEach((h, k) => {
+      const before = paras[h.i - 1];
+      if (h.rest || !/^(Part|Book|Chapter) /.test(h.label) || !before || (k && heads[k - 1].i >= h.i - 1) || skip[h.i - 1]) return;
+      const t = before.t.trim();
+      if (t.length < 4 || t.length > 60 || t !== t.toUpperCase() || !/[A-Z]{3}/.test(t) || /[.!?]$/.test(t) || bareNumber(t) || MATTER.test(t)) return;
+      h.rest = t.toLowerCase().replace(/(^|[\s-])([a-z])/g, (x, p, c) => p + c.toUpperCase());
+      h.pre = true;
+    });
     heads.forEach(h => {
       h.start = h.i + 1;
       if (!h.rest && (h.label.indexOf('Chapter') === 0 || SPECIAL.test(h.label))) {
@@ -284,7 +310,7 @@
       h.title = h.rest ? h.label + ': ' + h.rest : h.label;
     });
     heads.forEach((h, k) => {
-      const stop = k + 1 < heads.length ? heads[k + 1].i : paras.length;
+      const stop = k + 1 < heads.length ? heads[k + 1].i - (heads[k + 1].pre ? 1 : 0) : paras.length;
       h.paras = [];
       for (let j = h.start; j < stop; j++) if (!skip[j] && paras[j].t.trim()) h.paras.push(paras[j].t.trim());
       h.words = h.paras.reduce((n, t) => n + words(t), 0);

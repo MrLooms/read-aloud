@@ -149,6 +149,23 @@ const gutenberg = [
   check('smudges after a chapter number are not used as the title', t.join('|') === 'Chapter 1|Chapter 2|Chapter 3: The Market', t);
 }
 
+/* ---------- Chapters marked by picture pages (scans): short pages, glued or missing numbers ---------- */
+{
+  const line = (text, y, size) => ({ text: text, x: 100, end: 100 + text.length * 9, y: y, size: size || 12 });
+  const body = n => Array.from({ length: 12 }, (_, k) => line('Mira walked toward the old mill and counted ' + (n + k) + ' gulls on the rail.', 900 - k * 16));
+  const pages = [
+    { lines: [line('THE HARBOUR, MORNING', 400), line('PARTI', 300)] }, { lines: body(1) },
+    { lines: [line('FIVE YEARS LATER', 400), line('PART II', 300)] }, { lines: body(2) },
+    { lines: [line('PART', 300)] }, { lines: body(3) },
+  ];
+  const d = Ingest.buildDraft(Ingest.paragraphsFromPages(pages), 0);
+  const t = d.chapters.map(c => c.title);
+  check('a picture page gives a chapter: glued PARTI, a caps line above, a missing number', d.found && t.join('|') === 'Part I: The Harbour, Morning|Part II: Five Years Later|Part 3', t);
+  check('the caps line above a Part is not left at the end of the chapter before', !/FIVE YEARS/i.test(d.chapters[0].passages.join(' ')));
+  const lone = Ingest.detectChapters(Ingest.paragraphsFromText(['Part 1', chapterBody(1, 3), 'Part 2', chapterBody(2, 3), 'Part', chapterBody(3, 3)].join('\n\n'))).chapters.map(c => c.title);
+  check('a lone Part takes the next number', lone.join('|') === 'Part 1|Part 2|Part 3', lone);
+}
+
 /* ---------- The teacher says what chapter headings start with ---------- */
 {
   const book = ['Day 1', chapterBody(1, 3), 'Day 2', chapterBody(2, 3), 'Day 3', chapterBody(3, 3)].join('\n\n');

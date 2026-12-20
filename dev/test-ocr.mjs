@@ -131,6 +131,18 @@ try {
   check('the PDF record is gone after collecting', (await count('ocr_jobs')) === 0);
   const leftovers = fs.existsSync(stored) ? fs.readdirSync(stored, { recursive: true }).filter(f => /\.pdf$/i.test(f)) : [];
   check('the PDF file is gone from PocketBase\'s storage', leftovers.length === 0, leftovers);
+  // --- chapters marked by picture pages ("PART I" in white letters on a grey band over a textured picture)
+  {
+    const partsPdf = path.join(scratch, 'parts.pdf');
+    execFileSync('node', [path.join(root, 'dev', 'make-scanned-pdf.mjs'), partsPdf, '9', 'good', 'parts'], { stdio: 'pipe' });
+    const { ocrPdf } = await import('../ocr/ocr-lib.mjs');
+    const read = await ocrPdf(partsPdf);
+    const d = Ingest.buildDraft(Ingest.paragraphsFromPages(Ingest.stripRunning(read.pages)), 0);
+    const titles = d.chapters.map(c => c.title);
+    check('divider pictures give three Part chapters', d.found && titles.length === 3 && titles.every(t => /^Part /.test(t)), titles);
+    check('the line above each Part belongs to that Part', /Harbour/i.test(titles[0]) && /Later/i.test(titles[1]), titles);
+    check('each Part holds its own story text', d.chapters.every(c => Ingest.words(c.passages.join(' ')) > 900), d.chapters.map(c => Ingest.words(c.passages.join(' '))));
+  }
   check('collecting twice does not work', (await call(t1, 'apiTeacherOcrResult', job)).status === 404);
   check('the reader forgot the result', (await direct('/jobs/' + job)).status === 404);
 } catch (e) {
