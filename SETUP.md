@@ -81,7 +81,7 @@ Then add `READALOUD_KEY` = the contents of `portal-key.txt` to the portal's Scri
 
 On the server: `powershell -ExecutionPolicy Bypass -File dev\check-server.ps1` lists what is running and which keys are in place, and changes nothing. Add `-TestAi` to also make one tiny real call to the AI (about a hundredth of a cent) and confirm the key works.
 
-## Audiobook alignment (one-time setup, in progress)
+## Audiobook (lockstep audio and text)
 
 Needs: an NVIDIA GPU (the RTX 3080 is fine) and an internet connection once. Python 3.14 as the default is fine: this makes its own Python 3.12 environment in `audio\.venv` and leaves everything else alone. ffmpeg is not needed. Run once, in a normal PowerShell window in the project folder: `powershell -ExecutionPolicy Bypass -File dev\install-audio.ps1` (about 3 GB). It ends by checking that the GPU is usable.
 
@@ -92,6 +92,12 @@ cd ocr
 node align-check.mjs ..\audio\out.json "C:\path\book.pdf"
 ```
 It prints how much of the chapter matched the book text and spot checks of time against words. `node dev/test-align.mjs` checks the matching code itself with made-up data.
+
+**Make it a service (once, as administrator):** open PowerShell with "Run as administrator" in the project folder and run `powershell -ExecutionPolicy Bypass -File dev\install-audio-service.ps1`. It makes `audio-key.txt`, downloads the speech model into `audio\.cache` (about 1.5 GB), starts the listener as the Windows task `ReadAloudAudio` (port 8093, this computer only, never the tunnel) and restarts the app. Then run `dev\update-server.ps1` if you have not since the last update (it adds the audio tables).
+
+**Using it:** open a saved book, find the **Audiobook** card. Choose the chapter MP3s (any number at once; they are sent in name order), press Send recordings, and wait while the server listens (a few minutes for a whole book on the 3080; you can leave the page). Press **Match recordings to the book**: your browser matches what was heard to the book's text and shows, for each chapter, how many recordings and what percent of the words were found, with warnings. Press **Save audio**. Recordings are matched to the book wherever they fall, so several MP3s per Part, or files given out of order, are fine; anything not in the book (an intro, credits) is ignored and named.
+
+**In class:** in the console, tick **Read with the audiobook**. The clock now follows the recording: Play, Pause and clicking a line move the audio and the highlight together, and **Speed** changes the playback speed (70-130%). Each student sees **Join the audio (use headphones)** and taps it once (Chrome only allows sound after a tap); after that their sound follows the class clock and corrects itself if it drifts. Tick **Play the sound on this computer** only if you want the teacher's computer to play it too (the room would hear it). Releasing the next chapter keeps the audiobook on when that chapter has audio. Students can fetch only the recordings of the chapter that is released and has the audiobook switched on.
 
 ## Reading together (live read)
 

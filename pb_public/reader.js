@@ -176,16 +176,33 @@
 
   function unmount() { if (active) { active.destroy(); active = null; } }
 
+  // Seconds of the audiobook at this moment (only when the session follows the audio).
+  function secondsAt(s, offset) {
+    if (s.paused) return Math.min(s.span, s.startWord);
+    return Math.min(s.span, Math.max(0, s.startWord + (Date.now() + offset - s.startedAt) / 1000 * (s.rate || 100) / 100));
+  }
+  // the word being spoken at a second: the last word whose time has come
+  function wordAtTime(times, sec) {
+    let lo = 0, hi = times.length - 1, at = 0;
+    while (lo <= hi) { const mid = (lo + hi) >> 1; if (times[mid] <= sec) { at = mid; lo = mid + 1; } else hi = mid - 1; }
+    return at;
+  }
+
   // The clock: the word number at this moment for a session state from the server. offset = server time minus this device's time.
-  function clockFor(getState, getOffset) {
+  // getTimes (optional): the second of every word, used while the session follows the audiobook.
+  function clockFor(getState, getOffset, getTimes) {
     return () => {
       const s = getState();
       if (!s) return null;
+      if (s.audio) {
+        const times = getTimes && getTimes();
+        return times && times.length ? wordAtTime(times, secondsAt(s, getOffset())) : null;
+      }
       const last = Math.max(0, s.wordCount - 1);
       if (s.paused) return Math.min(last, s.startWord);
       return Math.min(last, Math.max(0, s.startWord + (Date.now() + getOffset() - s.startedAt) / 60000 * s.wpm));
     };
   }
 
-  window.Reader = { mount: mount, unmount: unmount, clockFor: clockFor, prefsHtml: prefsHtml, applyPrefs: applyPrefs, current: () => active, esc: esc };
+  window.Reader = { secondsAt: secondsAt, mount: mount, unmount: unmount, clockFor: clockFor, prefsHtml: prefsHtml, applyPrefs: applyPrefs, current: () => active, esc: esc };
 })();

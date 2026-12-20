@@ -1,5 +1,5 @@
 // Matches what a speech recogniser heard (words with times) to the book's own text, so every word of the book gets a time.
-// Pure functions, no packages. The recogniser is rough (it mishears, skips, invents); the book text is exact. We trust the book
+// Pure functions, no packages. Runs in the teacher's browser (window.Align) and in Node (require). The recogniser is rough (it mishears, skips, invents); the book text is exact. We trust the book
 // for the words and the recogniser only for the time, and tolerate a narrator's extra words and the recogniser's mistakes.
 
 const ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
@@ -13,13 +13,13 @@ function numberWords(n) {
 }
 
 // "Don't," -> "dont".  "6" -> "six".  A token with no letters or digits (a dash) -> [] (it takes the time of its neighbours).
-export function normalize(token) {
+function normalize(token) {
   let t = String(token).toLowerCase().replace(/['’‘`]/g, '').replace(/[^a-z0-9\u00c0-\u024f]+/g, ' ').trim();
   if (!t) return [];
   return t.split(/\s+/).flatMap(w => (/^\d{1,4}$/.test(w) ? numberWords(Number(w)) : [w]));
 }
 
-export const tokensOf = text => String(text).split(/\s+/).filter(Boolean);
+const tokensOf = text => String(text).split(/\s+/).filter(Boolean);
 
 function similar(a, b) {
   if (a === b) return true;
@@ -101,19 +101,27 @@ const MAX_DP = 1500000;   // cells: bigger gaps are filled by even spacing inste
 // heard: [{ w, start, end }] for one recording.
 // Returns { from, to, times, matchedBook, matchedHeard, heardCount, coverage, gaps } or { found: false }.
 //   from..to: the book tokens this recording reads (inclusive). times[k]: second at which book token from+k is spoken.
-export function align(book, heard) {
+// The book, ready to be matched against many recordings (the work is done once).
+function prepare(book) {
   const bookWords = [], bookAt = [];          // the book as normalised words, and which token each came from
   book.forEach((tok, t) => normalize(tok).forEach(w => { bookWords.push(w); bookAt.push(t); }));
-  const hw = [], ht = [];
-  heard.forEach(h => normalize(h.w).forEach(w => { hw.push(w); ht.push(h); }));
-  if (hw.length < GRAM * 2 || bookWords.length < GRAM) return { found: false, reason: 'too little to match' };
-
-  // 1. anchors: 4-word runs that occur exactly once in the whole book
+  // 4-word runs that occur exactly once in the whole book
   const seen = new Map();
   for (let i = 0; i + GRAM <= bookWords.length; i++) {
     const key = bookWords.slice(i, i + GRAM).join(' ');
     seen.set(key, seen.has(key) ? -1 : i);
   }
+  return { prepared: true, bookWords: bookWords, bookAt: bookAt, seen: seen };
+}
+
+function align(bookOrPrepared, heard) {
+  const P = bookOrPrepared.prepared ? bookOrPrepared : prepare(bookOrPrepared);
+  const bookWords = P.bookWords, bookAt = P.bookAt, seen = P.seen;
+  const hw = [], ht = [];
+  heard.forEach(h => normalize(h.w).forEach(w => { hw.push(w); ht.push(h); }));
+  if (hw.length < GRAM * 2 || bookWords.length < GRAM) return { found: false, reason: 'too little to match' };
+
+  // 1. anchors: 4-word runs that occur exactly once in the whole book
   const hits = [];
   for (let i = 0; i + GRAM <= hw.length; i++) {
     const at = seen.get(hw.slice(i, i + GRAM).join(' '));
@@ -179,7 +187,7 @@ export function align(book, heard) {
 // Several recordings, in order, for one stretch of the book.
 // recordings: [{ name, duration, result }] (result from align). range: [fromToken, toToken] of the stretch (a chapter or Part).
 // Returns { files: [{ name, duration, offset }], times: [seconds on the joined timeline, one per token of the range], covered }.
-export function assemble(recordings, range) {
+function assemble(recordings, range) {
   const used = recordings.filter(r => r.result && r.result.found && r.result.to >= range[0] && r.result.from <= range[1])
     .sort((a, b) => a.result.from - b.result.from);
   let offset = 0;
@@ -198,3 +206,31 @@ export function assemble(recordings, range) {
   for (let i = 0; i < times.length && times[i] === null; i++) times[i] = firstKnown === undefined ? 0 : firstKnown;
   return { files: files, times: times, covered: covered / times.length };
 }
+
+// The whole job for a book: chapters [{ id, title, text }], recordings [{ id, name, duration, words: [[word, start, end], ...] }] in any order.
+// Returns { maps: [{ chapter, files: [recording ids in order], times, coverage, note }] for chapters that have audio,
+//           report: [{ chapter, title, files, coverage, gaps, note }] for every chapter, unmatched: [names of recordings found nowhere] }.
+function mapBook(chapters, recordings) {
+  const tokens = [], ranges = [];
+  chapters.forEach(c => { const t = tokensOf(c.text); ranges.push([tokens.length, tokens.length + Math.max(0, t.length - 1)]); t.forEach(x => tokens.push(x)); });
+  const P = prepare(tokens);
+  const recs = recordings.map(r => ({ id: r.id, name: r.name, duration: r.duration, result: align(P, r.words.map(h => ({ w: h[0], start: h[1], end: h[2] }))) }));
+  const maps = [], report = [];
+  chapters.forEach((c, i) => {
+    const range = ranges[i];
+    const a = assemble(recs.map(r => ({ name: r.id, duration: r.duration, result: r.result })), range);
+    if (!a.files.length) { report.push({ chapter: c.id, title: c.title, files: 0, coverage: 0, gaps: 0, note: 'No recording matched this chapter.' }); return; }
+    let gaps = 0, gapSeconds = 0;
+    recs.forEach(r => { if (r.result.found && r.result.to >= range[0] && r.result.from <= range[1]) r.result.gaps.forEach(g => { if (g.toToken >= range[0] && g.fromToken <= range[1]) { gaps++; gapSeconds += g.seconds; } }); });
+    const bits = [];
+    if (a.covered < 0.9) bits.push('Only ' + Math.round(a.covered * 100) + '% of the words were found in the audio.');
+    if (gaps) bits.push(gaps + ' stretch' + (gaps > 1 ? 'es' : '') + ' of over 3 seconds (' + Math.round(gapSeconds) + ' s in all) could not be matched word by word.');
+    const note = bits.join(' ');
+    maps.push({ chapter: c.id, files: a.files.map(f => f.name), times: a.times.map(t => Math.round(t * 100) / 100), coverage: Math.round(a.covered * 1000) / 1000, note: note });
+    report.push({ chapter: c.id, title: c.title, files: a.files.length, coverage: a.covered, gaps: gaps, note: note });
+  });
+  return { maps: maps, report: report, unmatched: recs.filter(r => !r.result.found).map(r => r.name) };
+}
+
+const api = { normalize: normalize, tokensOf: tokensOf, prepare: prepare, align: align, assemble: assemble, mapBook: mapBook };
+if (typeof module !== 'undefined' && module.exports) module.exports = api; else window.Align = api;

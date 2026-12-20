@@ -72,6 +72,18 @@
       return data;
     },
 
+    // Fetches a file the signed-in person is allowed to have (an audiobook recording) as a Blob.
+    async blob(url) {
+      const abort = new AbortController();
+      const timer = setTimeout(() => abort.abort(), 5 * 60 * 1000);
+      let res;
+      try { res = await fetch(url, { headers: login ? { Authorization: login.token } : {}, signal: abort.signal }); }
+      catch (e) { throw problem('Cannot reach the server. Check the internet connection and try again.'); }
+      finally { clearTimeout(timer); }
+      if (!res.ok) throw problem(res.status === 403 ? 'That recording is not open to you right now.' : 'The recording could not be loaded.', res.status);
+      return res.blob();
+    },
+
     // Calls a function in pb_hooks/ra_lib.js.
     async call(name) {
       const args = Array.prototype.slice.call(arguments, 1);

@@ -3,7 +3,8 @@
 //     node align-check.mjs  ..\audio\out.json  "C:\path\to\book.pdf"
 // out.json comes from audio\transcribe.py. Everything stays on this computer. It prints how well the recording matched the book text.
 import fs from 'node:fs';
-import { align, tokensOf } from '../audio/align-lib.mjs';
+import { createRequire } from 'node:module';
+const { align, tokensOf } = createRequire(import.meta.url)('../pb_public/align.js');
 
 const [, , heardFile, pdfFile] = process.argv;
 if (!heardFile || !pdfFile) { console.log('Usage: node align-check.mjs transcript.json book.pdf'); process.exit(1); }

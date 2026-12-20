@@ -18,10 +18,11 @@ Write-Host "Read-Aloud check, folder $root"
 try { $v = (git -C $root log -1 --format="%h %s") ; Note "version: $v" } catch { }
 
 Write-Host "`nServer"
-foreach ($t in 'ReadAloudServer', 'ReadAloudOcr') {
+foreach ($t in 'ReadAloudServer', 'ReadAloudOcr', 'ReadAloudAudio') {
   $task = Get-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue
   if ($task) { if ($task.State -eq 'Running') { Ok "task $t is running" } else { Bad "task $t exists but is $($task.State). Run dev\restart-server.ps1" } }
   elseif ($t -eq 'ReadAloudServer') { Bad "task $t not found. Run dev\install-server.ps1" }
+  elseif ($t -eq 'ReadAloudAudio') { Note "task $t not found (audiobook matching is off until dev\install-audio-service.ps1 is run)" }
   else { Note "task $t not found (scanned books are off until dev\install-ocr.ps1 is run)" }
 }
 try { $h = Invoke-RestMethod -Uri 'http://127.0.0.1:8094/api/health' -TimeoutSec 5; Ok "PocketBase answers on port 8094" } catch { Bad "PocketBase does not answer on port 8094" }
@@ -29,6 +30,9 @@ try { $h = Invoke-RestMethod -Uri 'http://127.0.0.1:8095/health' -TimeoutSec 5; 
 try { $r = Invoke-WebRequest -Uri 'https://read.learningwithloomer.ca/api/health' -UseBasicParsing -TimeoutSec 10; Ok "public address answers (HTTP $($r.StatusCode))" } catch { Bad "public address read.learningwithloomer.ca does not answer. Check the Cloudflare tunnel" }
 
 Write-Host "`nKeys"
+try { $h = Invoke-RestMethod -Uri 'http://127.0.0.1:8093/health' -TimeoutSec 5; Ok "audiobook listener answers on port 8093" } catch { Note "audiobook listener does not answer on port 8093" }
+$audioKey = Key 'audio-key.txt'
+if ($audioKey -and $audioKey.Length -ge 32) { Ok "audio-key.txt is there" } else { Note "audio-key.txt missing or too short (audiobook off)" }
 $ocrKey = Key 'ocr-key.txt'
 if ($ocrKey -and $ocrKey.Length -ge 32) { Ok "ocr-key.txt is there" } else { Note "ocr-key.txt missing or too short (scanned books off)" }
 $portal = Key 'portal-key.txt'

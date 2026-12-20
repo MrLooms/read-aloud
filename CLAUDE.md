@@ -5,7 +5,7 @@ A classroom read-aloud novel study app: the teacher reads (live, recorded, or TT
 - **The plan is `PLAN.md`.** Read it before starting a phase. Update it when a decision changes.
 - Page: `pb_public/` (plain JS, no build step). Server rules: `pb_hooks/` (`ra_lib.js` holds the functions the page can call). Database: `pb_migrations/`.
 - Running, installing and updating: `SETUP.md`. Try it locally: `node dev/demo-server.mjs`.
-- Tests: `node dev/test-accounts.mjs`, `test-books.mjs`, `test-live.mjs`, `test-align.mjs`, `test-ingest.mjs`, `test-ai.mjs`, `test-vision.mjs`, `test-ocr.mjs` (needs `cd ocr && npm install`). Add a `dev/test-*.mjs` for each new phase, built on `dev/test-lib.mjs`.
+- Tests: `node dev/test-accounts.mjs`, `test-books.mjs`, `test-live.mjs`, `test-align.mjs`, `test-audio.mjs`, `test-ingest.mjs`, `test-ai.mjs`, `test-vision.mjs`, `test-ocr.mjs` (needs `cd ocr && npm install`). Add a `dev/test-*.mjs` for each new phase, built on `dev/test-lib.mjs`.
 
 ## Rules that must not break
 
@@ -20,6 +20,6 @@ A classroom read-aloud novel study app: the teacher reads (live, recorded, or TT
 
 ## Ports and names
 
-PocketBase `8094`, audio service `8093` and scanned-book reader `8095` (both localhost only, never tunneled), Windows tasks `ReadAloudServer` and `ReadAloudOcr`, public address `read.learningwithloomer.ca`.
+PocketBase `8094`, audio service `8093` and scanned-book reader `8095` (both localhost only, never tunneled), Windows tasks `ReadAloudServer`, `ReadAloudOcr` and `ReadAloudAudio`, public address `read.learningwithloomer.ca`.
 
 Never commit `pb_data`, passwords, student lists, `portal-key.txt`, `ai-key.txt`, `audio-key.txt`, `ocr-key.txt` or `books/`.

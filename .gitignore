@@ -17,6 +17,7 @@ portal-key.txt
 # the audio service: its own Python setup and the audio it has made
 audio/.venv/
 audio/cache/
+audio/.cache/
 __pycache__/
 # uploaded books (copyright): never commit
 books/

@@ -45,7 +45,8 @@
     const t0 = Date.now();
     const data = await Net.call('apiTeacherSession', classId);
     if (!data.active) return RA.viewClass(classId);
-    con = { classId: classId, data: data, st: data.session, offset: offsetFrom(data.session.now, t0) };
+    stopConsoleAudio();
+    con = { classId: classId, data: data, st: data.session, offset: offsetFrom(data.session.now, t0), audioInfo: data.audioInfo || null, engine: null };
     const idx = data.chapters.findIndex(c => c.id === data.session.chapter);
     const next = data.chapters[idx + 1];
     RA.page(RA.top('', '<button class="secondary" data-act="liveback">Back to the class</button>') +
@@ -57,28 +58,51 @@
           '<span id="cwpm" class="wpm" aria-live="polite"></span><button class="secondary" data-act="livewpm" data-d="' + WPM_STEP + '" aria-label="Faster">+</button></span>' +
         '<button class="secondary" data-act="livestartover">To the start</button>' +
         '<button class="secondary" data-act="liveprojector">Projector view</button>' +
-      '</div><div class="row" style="margin-top:8px">' +
+      '</div>' + (data.audioInfo ? '<div class="row" style="margin-top:8px"><label class="check"><input type="checkbox" id="caudio"> Read with the audiobook</label>' +
+        '<label for="crate" class="inline">Speed</label><select id="crate">' + [70, 80, 90, 100, 110, 120, 130].map(v => '<option value="' + v + '"' + (v === (data.session.rate || 100) ? ' selected' : '') + '>' + v + '%</option>').join('') + '</select>' +
+        '<label class="check"><input type="checkbox" id="csound"> Play the sound on this computer</label></div>' : '') +
+      '<div class="row" style="margin-top:8px">' +
         '<select id="crel" aria-label="Chapter to release">' + data.chapters.map(c => '<option value="' + c.id + '"' + (next && c.id === next.id ? ' selected' : '') + '>' + esc(c.title) + (c.id === data.session.chapter ? ' (now)' : '') + '</option>').join('') + '</select>' +
         '<label class="check"><input type="checkbox" id="ckeep" checked> Keep earlier chapters open to students</label>' +
         '<button data-act="liverelease">Release this chapter</button>' +
         '<button class="danger" data-act="liveend" data-id="' + classId + '" data-console="1">End the reading</button>' +
       '</div><div id="cmsg"></div></div>' + Reader.prefsHtml() + '<div id="rbox"></div></div>', false);
     document.querySelector('.page').classList.add('wide');
-    Reader.mount($('#rbox'), { text: data.text, copyable: true, clock: Reader.clockFor(() => con && con.st, () => con ? con.offset : 0), onPick: word => control('seek', word) });
+    Reader.mount($('#rbox'), { text: data.text, copyable: true, clock: Reader.clockFor(() => con && con.st, () => con ? con.offset : 0, () => con && con.audioInfo && con.audioInfo.times), onPick: word => control('seek', word) });
     paintControls();
   }
 
   function paintControls() {
     if (!con || !$('#cplay')) return;
     $('#cplay').textContent = con.st.paused ? '▶ Play' : '❚❚ Pause';
-    $('#cwpm').textContent = con.st.wpm + ' words/min';
+    $('#cwpm').textContent = con.st.audio ? 'set by the audio' : con.st.wpm + ' words/min';
+    document.querySelectorAll('[data-act=livewpm]').forEach(b => { b.disabled = !!con.st.audio; });
+    const a = $('#caudio'); if (a) a.checked = !!con.st.audio;
+    const r = $('#crate'); if (r) { r.value = String(con.st.rate || 100); r.disabled = !con.st.audio; }
   }
+
+  function stopConsoleAudio() { if (con && con.engine) { con.engine.stop(); con.engine = null; } }
+
+  document.addEventListener('change', async ev => {
+    if (!con) return;
+    if (ev.target.id === 'caudio') await control('audio', ev.target.checked);
+    else if (ev.target.id === 'crate') await control('rate', Number(ev.target.value));
+    else if (ev.target.id === 'csound') {
+      if (ev.target.checked) {
+        con.engine = con.engine || AudioPlay.create(() => con.st, () => con.offset, (state, msg) => { const box = $('#cmsg'); if (box && state === 'error') box.innerHTML = '<div class="error" role="alert">' + esc(msg) + '</div>'; });
+        con.engine.setInfo(con.audioInfo); con.engine.start();
+      } else stopConsoleAudio();
+    }
+  });
 
   async function control(action, value, keep) {
     if (!con) return;
     const t0 = Date.now();
     // move locally at once so the page feels instant; the server's answer then replaces it
-    if (action === 'seek') con.st = Object.assign({}, con.st, { startWord: value, startedAt: Date.now() + con.offset });
+    if (action === 'seek') {
+      const sec = con.st.audio && con.audioInfo ? Math.max(0, con.audioInfo.times[value] - 0.2) : value;
+      con.st = Object.assign({}, con.st, { startWord: sec, startedAt: Date.now() + con.offset });
+    }
     try {
       const r = await Net.call('apiTeacherSessionControl', con.classId, action, value, !!keep);
       if (r.session) { con.st = r.session; con.offset = offsetFrom(r.session.now, t0); }
@@ -118,18 +142,30 @@
 
   /* ---------- the student's screen ---------- */
 
+  let audioInfo = null, haveAudio = '', engine = null, soundMuted = false, audStatus = '';
   let on = false, st = null, offset = 0, have = '', liveTitle = '', liveBook = '', liveText = '', kept = [], mode = 'home', failures = 0;
 
   function readerPage(title, bookTitle, text, isKept) {
     RA.page(RA.top('') + '<span id="livemark" hidden></span>' +
       '<h1>' + esc(title) + '</h1><p class="muted">' + esc(bookTitle) + '</p>' +
-      '<div class="row space livebar"><span id="livestate" class="livestate" aria-live="polite"></span><span id="liveconn"></span>' +
+      '<div class="row space livebar"><span id="livestate" class="livestate" aria-live="polite"></span><span id="aud"></span><span id="liveconn"></span>' +
         (isKept ? '<button data-act="livenow">Back to the live reading</button>' : '<span id="keptslot"></span>') + '</div>' +
       Reader.prefsHtml() + '<div id="rbox"></div>');
     document.querySelector('.page').classList.add('wide');
-    Reader.mount($('#rbox'), { text: text, clock: isKept ? null : Reader.clockFor(() => st, () => offset) });
-    paintKept(); paintState();
+    Reader.mount($('#rbox'), { text: text, clock: isKept ? null : Reader.clockFor(() => st, () => offset, () => audioInfo && audioInfo.times) });
+    if (engine) engine.setMuted(isKept || soundMuted);
+    paintKept(); paintState(); paintAudio();
   }
+
+  function paintAudio() {
+    const el = $('#aud');
+    if (!el) return;
+    if (!st || !st.audio || !audioInfo) { el.innerHTML = ''; return; }
+    if (!engine || (engine.isBlocked() && audStatus === 'blocked')) el.innerHTML = '<button data-act="audiojoin">🔊 ' + (engine ? 'Tap to start the sound' : 'Join the audio (use headphones)') + '</button>';
+    else el.innerHTML = '<button class="secondary" data-act="audiomute">' + (soundMuted ? '🔇 Sound off' : '🔊 Sound on') + '</button>' + (audStatus === 'error' ? ' <span class="muted">The recording could not load. Retrying…</span>' : '');
+  }
+
+  function stopSound() { if (engine) { engine.stop(); engine = null; } audStatus = ''; }
 
   function paintKept() {
     const slot = $('#keptslot');
@@ -155,20 +191,22 @@
 
   async function loop() {
     const here = $('#livemark');
-    if (!here || !Net.signedIn() || Net.role() !== 'student') { on = false; Reader.unmount(); return; }
+    if (!here || !Net.signedIn() || Net.role() !== 'student') { on = false; stopSound(); Reader.unmount(); return; }
     let delay = 2000;
     try {
       const t0 = Date.now();
-      const r = await Net.call('apiStudentSession', have);
+      const r = await Net.call('apiStudentSession', have, haveAudio);
       const t1 = Date.now();
       failures = 0;
       const conn = $('#liveconn'); if (conn) conn.textContent = '';
       if (!r.active) {
-        if (mode !== 'home') { mode = 'home'; have = ''; st = null; Reader.unmount(); on = false; return RA.home(); }
+        if (mode !== 'home') { mode = 'home'; have = ''; haveAudio = ''; audioInfo = null; st = null; stopSound(); Reader.unmount(); on = false; return RA.home(); }
       } else {
         st = r.session; offset = st.now - (t0 + t1) / 2; kept = r.visible || [];
+        if (r.text !== undefined) { audioInfo = null; haveAudio = ''; }
+        if (r.audioInfo !== undefined) { audioInfo = r.audioInfo; haveAudio = st.chapter; if (engine) engine.setInfo(audioInfo); }
         if (r.text !== undefined) { have = st.chapter; liveTitle = r.title; liveBook = r.bookTitle; liveText = r.text; if (mode !== 'kept') { mode = 'read'; readerPage(liveTitle, liveBook, liveText, false); } }
-        else if (mode === 'read') { paintKept(); paintState(); }
+        else if (mode === 'read') { paintKept(); paintState(); paintAudio(); }
       }
     } catch (e) {
       failures++;
@@ -190,10 +228,10 @@
     async liveend(b) {
       if (!confirm('End the reading for this class? Students go back to their home page.')) return;
       await Net.call('apiTeacherSessionControl', b.dataset.id, 'end');
-      Reader.unmount(); con = null; setProjector(false);
+      Reader.unmount(); stopConsoleAudio(); con = null; setProjector(false);
       await RA.viewClass(b.dataset.id);
     },
-    async liveback() { const id = con && con.classId; Reader.unmount(); con = null; setProjector(false); if (id) await RA.viewClass(id); },
+    async liveback() { const id = con && con.classId; Reader.unmount(); stopConsoleAudio(); con = null; setProjector(false); if (id) await RA.viewClass(id); },
     async livetoggle() { await control(con.st.paused ? 'play' : 'pause'); },
     async livewpm(b) { await control('wpm', con.st.wpm + Number(b.dataset.d)); },
     async livestartover() { await control('seek', 0); },
@@ -204,6 +242,11 @@
       await control('release', id, $('#ckeep').checked);
       await openConsole(con.classId);
     },
+    async audiojoin() {
+      engine = engine || AudioPlay.create(() => st, () => offset, state => { audStatus = state; paintAudio(); });
+      engine.setInfo(audioInfo); engine.setMuted(soundMuted || mode === 'kept'); engine.start(); audStatus = ''; paintAudio();
+    },
+    async audiomute() { soundMuted = !soundMuted; if (engine) engine.setMuted(soundMuted || mode === 'kept'); paintAudio(); },
     async livenow() { mode = 'read'; readerPage(liveTitle, liveBook, liveText, false); },
   };
   const forms = {

@@ -43,11 +43,18 @@ const fakeAi = http.createServer((req, res) => {
   });
 });
 await new Promise(r => fakeAi.listen(aiPort, '127.0.0.1', r));
-const srv = await startTestServer(port, null, { env: Object.assign({ RA_AI_KEY: 'demo-ai-key-0123456789abcdef0123456789', RA_AI_URL: 'http://127.0.0.1:' + aiPort }, haveOcr ? { RA_OCR_KEY: ocrKey, RA_OCR_URL: 'http://127.0.0.1:' + ocrPort } : {}) });
+const audioKey = 'demo-audio-key-0123456789abcdef0123456789abcdef';
+const audioPort = port + 3;
+const srv = await startTestServer(port, null, { env: Object.assign({ RA_AUDIO_KEY: audioKey, RA_AUDIO_URL: 'http://127.0.0.1:' + audioPort, RA_AI_KEY: 'demo-ai-key-0123456789abcdef0123456789', RA_AI_URL: 'http://127.0.0.1:' + aiPort }, haveOcr ? { RA_OCR_KEY: ocrKey, RA_OCR_URL: 'http://127.0.0.1:' + ocrPort } : {}) });
 const ocr = haveOcr ? spawn('node', [path.join(root, 'ocr', 'server.mjs')], {
   stdio: 'inherit',
   env: Object.assign({}, process.env, { OCR_PORT: String(ocrPort), OCR_KEY: ocrKey, OCR_ALLOWED: srv.data, OCR_JOBS: fs.mkdtempSync(path.join(os.tmpdir(), 'ra-demo-ocr-')) }),
 }) : null;
+// The audiobook listener, with a pretend speech model (no GPU needed): a recording named chN.wav "hears" the demo chapter N.
+const audio = spawn('node', [path.join(root, 'audio', 'server.mjs')], {
+  stdio: 'inherit',
+  env: Object.assign({}, process.env, { AUDIO_PORT: String(audioPort), AUDIO_KEY: audioKey, AUDIO_ALLOWED: srv.data, AUDIO_CACHE: fs.mkdtempSync(path.join(os.tmpdir(), 'ra-demo-audio-')), AUDIO_WORKER: JSON.stringify(['node', path.join(root, 'dev', 'fake-audio-worker.mjs')]) }),
+});
 await srv.admin('/api/collections/teachers/records', { name: 'Demo Teacher', email: 'teacher@demo.example', password: 'demo-teacher-pass', passwordConfirm: 'demo-teacher-pass' });
 const teacher = await srv.signIn('teachers', 'teacher@demo.example', 'demo-teacher-pass');
 const must = async (name, ...args) => {
@@ -57,9 +64,9 @@ const must = async (name, ...args) => {
 };
 const cls = await must('apiTeacherAddClass', 'Demo 6A');
 const logins = await must('apiTeacherAddStudents', cls.id, 'Test Ann\nTest Bo');
-const { paragraph } = await import('./sample-story.mjs');
-await must('apiTeacherSaveBook', { title: 'The Harbour Book (made up)', author: 'Demo' }, [1, 2, 3].map(c => ({ title: 'Chapter ' + c, passages: Array.from({ length: 8 }, (_, k) => paragraph(c * 10 + k)).join('\n\n').split('\u0000') })));
+const { demoChapter } = await import('./demo-chapter.mjs');
+await must('apiTeacherSaveBook', { title: 'The Harbour Book (made up)', author: 'Demo' }, [1, 2, 3].map(c => ({ title: 'Chapter ' + c, passages: [demoChapter(c)] })));
 console.log('Demo server ready on ' + srv.base + '   (class code ' + cls.code + ')');
 logins.forEach(l => console.log(l.name + ': ' + l.username + ' / ' + l.password + '   (one-time password: you choose a new one at first sign in)'));
 if (!haveOcr) console.log('(Scanned books are off in this demo: run  cd ocr && npm install  first.)');
-process.on('SIGINT', () => { if (ocr) ocr.kill(); fakeAi.close(); srv.stop(); setTimeout(() => process.exit(0), 700); });
+process.on('SIGINT', () => { audio.kill(); if (ocr) ocr.kill(); fakeAi.close(); srv.stop(); setTimeout(() => process.exit(0), 700); });

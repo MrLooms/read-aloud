@@ -19,18 +19,30 @@ function visibleIds(s) {
 }
 
 // Where the class is now, as a word number (may be fractional).
+// In audio mode the clock counts seconds of the audiobook (at the chosen playback speed); otherwise words at words-a-minute.
 function positionAt(s, now) {
-  const last = Math.max(0, s.getInt('wordCount') - 1);
+  const audio = s.getBool('audio');
+  const last = audio ? s.getFloat('span') : Math.max(0, s.getInt('wordCount') - 1);
   const start = s.getFloat('startWord');
   if (s.getBool('paused')) return Math.min(last, start);
-  return Math.min(last, Math.max(0, start + (now - s.getFloat('startedAt')) / 60000 * s.getInt('wpm')));
+  const per = audio ? (now - s.getFloat('startedAt')) / 1000 * (s.getInt('rate') || 100) / 100 : (now - s.getFloat('startedAt')) / 60000 * s.getInt('wpm');
+  return Math.min(last, Math.max(0, start + per));
+}
+
+const audioLib = () => require(`${__hooks}/audio_lib.js`);
+
+// the word being spoken at a given second: the last word whose time has come
+function wordAtTime(times, sec) {
+  let lo = 0, hi = times.length - 1, at = 0;
+  while (lo <= hi) { const mid = (lo + hi) >> 1; if (times[mid] <= sec) { at = mid; lo = mid + 1; } else hi = mid - 1; }
+  return at;
 }
 
 function state(s, now) {
   return {
     id: s.id, rev: s.getInt('rev'), chapter: s.getString('chapter'), now: now,
     startWord: s.getFloat('startWord'), startedAt: s.getFloat('startedAt'), wpm: s.getInt('wpm'), paused: s.getBool('paused'),
-    wordCount: s.getInt('wordCount'),
+    wordCount: s.getInt('wordCount'), audio: s.getBool('audio'), rate: s.getInt('rate') || 100, span: s.getFloat('span'),
   };
 }
 
@@ -45,13 +57,17 @@ function ownChapter(ctx, id) {
 
 function endSession(db, s) { s.set('active', false); s.set('rev', s.getInt('rev') + 1); db.save(s); }
 
-function point(s, chapter, text_) {
+function point(db, s, chapter, text_) {
   s.set('chapter', chapter.id);
   s.set('book', chapter.getString('book'));
   s.set('wordCount', wordsIn(text_));
   s.set('startWord', 0);
   s.set('startedAt', nowMs());
   s.set('paused', true);
+  // keep following the audiobook into the next chapter if it has one
+  const info = s.getBool('audio') ? audioLib().playerInfo(db, chapter.id) : null;
+  s.set('audio', !!info);
+  s.set('span', info ? info.duration : Math.max(0, wordsIn(text_) - 1));
 }
 
 const API = {
@@ -69,7 +85,8 @@ const API = {
     s.set('wpm', DEFAULT_WPM);
     s.set('rev', 1);
     s.set('visible', '[]');
-    point(s, chapter, body);
+    s.set('rate', 100);
+    point(ctx.db, s, chapter, body);
     ctx.db.save(s);
     return { ok: true };
   },
@@ -86,6 +103,7 @@ const API = {
       active: true, className: cls.getString('name'), bookTitle: book.getString('title'), chapterTitle: chapter.getString('title'),
       text: chapterText(ctx.db, chapter.id), session: state(s, nowMs()), chapters: chapters, visible: visibleIds(s),
       students: list(ctx.db, 'students', 'class = {:c}', { c: cls.id }).length,
+      audioInfo: audioLib().playerInfo(ctx.db, chapter.id),
     };
   },
 
@@ -95,19 +113,40 @@ const API = {
     const s = activeFor(ctx.db, cls.id);
     if (!s) fail('There is no live read for this class.', 404);
     const now = nowMs();
-    const here = Math.floor(positionAt(s, now));
-    const last = Math.max(0, s.getInt('wordCount') - 1);
+    const inAudio = s.getBool('audio');
+    const here = inAudio ? positionAt(s, now) : Math.floor(positionAt(s, now));
+    const last = inAudio ? s.getFloat('span') : Math.max(0, s.getInt('wordCount') - 1);
+    const lastWord = Math.max(0, s.getInt('wordCount') - 1);
+    const info = () => audioLib().playerInfo(ctx.db, s.getString('chapter'));
     const rebase = (word, paused) => { s.set('startWord', word); s.set('startedAt', now); s.set('paused', paused); };
     switch (text(action)) {
-      case 'play': rebase(here >= last ? 0 : here, false); break;
+      case 'play': rebase(here >= last - (inAudio ? 0.5 : 0) ? 0 : here, false); break;
       case 'pause': rebase(here, true); break;
       case 'seek': {
         const w = Math.round(Number(value));
-        if (!isFinite(w) || w < 0 || w > last) fail('That place is not in the chapter.');
-        rebase(w, s.getBool('paused'));
+        if (!isFinite(w) || w < 0 || w > lastWord) fail('That place is not in the chapter.');
+        if (inAudio) { const i = info(); rebase(i ? Math.max(0, i.times[w] - 0.2) : 0, s.getBool('paused')); }   // a moment early, so the line is not missed
+        else rebase(w, s.getBool('paused'));
+        break;
+      }
+      case 'audio': {
+        const i = info();
+        if (value && !i) fail('This chapter has no audiobook yet.');
+        if (!!value === inAudio) break;
+        if (value) { s.set('audio', true); s.set('span', i.duration); rebase(i.times[Math.min(lastWord, Math.floor(here))] || 0, s.getBool('paused')); }
+        else { const word = i ? wordAtTime(i.times, here) : 0; s.set('audio', false); s.set('span', lastWord); rebase(word, s.getBool('paused')); }
+        break;
+      }
+      case 'rate': {
+        const n = Math.round(Number(value));
+        if (!isFinite(n) || n < 70 || n > 130) fail('Speed must be between 70% and 130%.');
+        if (!inAudio) fail('Turn the audiobook on first.');
+        rebase(here, s.getBool('paused'));
+        s.set('rate', n);
         break;
       }
       case 'wpm': {
+        if (inAudio) fail('The audiobook sets the pace. Use its speed control, or turn it off.');
         const n = Math.round(Number(value));
         if (!isFinite(n) || n < MIN_WPM || n > MAX_WPM) fail('Speed must be between ' + MIN_WPM + ' and ' + MAX_WPM + ' words a minute.');
         rebase(here, s.getBool('paused'));
@@ -122,7 +161,7 @@ const API = {
         const ids = visibleIds(s).filter(id => id !== chapter.id);
         if (keep && s.getString('chapter') !== chapter.id && ids.indexOf(s.getString('chapter')) < 0) ids.push(s.getString('chapter'));
         s.set('visible', JSON.stringify(ids.slice(-60)));
-        point(s, chapter, body);
+        point(ctx.db, s, chapter, body);
         break;
       }
       case 'end': endSession(ctx.db, s); return { active: false };
@@ -144,7 +183,7 @@ const API = {
   },
 
   // A student's poll. haveChapter is the chapter whose text the page already holds, so the text is sent only when it is new.
-  apiStudentSession: (ctx, haveChapter) => {
+  apiStudentSession: (ctx, haveChapter, haveAudio) => {
     const me = ra.currentStudent(ctx);
     const s = activeFor(ctx.db, me.section);
     if (!s) return { active: false };
@@ -153,6 +192,7 @@ const API = {
       const c = find(ctx.db, 'chapters', 'id = {:id}', { id: id });
       return c ? { id: c.id, title: c.getString('title') } : null;
     }).filter(Boolean) };
+    if (s.getBool('audio') && text(haveAudio) !== chapterId) out.audioInfo = audioLib().playerInfo(ctx.db, chapterId);
     if (text(haveChapter) !== chapterId) {
       const chapter = ctx.db.findRecordById('chapters', chapterId);
       out.title = chapter.getString('title');

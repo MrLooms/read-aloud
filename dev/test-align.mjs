@@ -1,5 +1,6 @@
 // Checks matching a recogniser's words to the book text, with made-up data and invented mistakes.   node dev/test-align.mjs
-import { align, assemble, normalize, tokensOf } from '../audio/align-lib.mjs';
+import { createRequire } from 'node:module';
+const { align, assemble, normalize, tokensOf, mapBook } = createRequire(import.meta.url)('../pb_public/align.js');
 
 let failed = 0;
 const check = (name, ok, extra) => {
@@ -67,6 +68,24 @@ const second = parts[1].heard.words.find(h => h.truth === 1600);
 check('a word in the second recording is placed after the first recording ends', second && Math.abs(tl.times[600] - (parts[0].duration + second.start)) < 0.7, [tl.times[600], second && second.start]);
 const one = assemble(parts, [1400, 1799]);
 check('a stretch that is just one recording needs only that file', one.files.length === 1 && one.files[0].name === 'ch1.mp3' && one.times[0] < 5, one.files);
+
+// --- the whole job for a book: chapters (Parts) of several recordings, given out of order
+{
+  const chapters = [{ id: 'A', title: 'Part A', range: [0, 1199] }, { id: 'B', title: 'Part B', range: [1200, 2799] }, { id: 'C', title: 'Part C', range: [2800, 3999] }]
+    .map(c => ({ id: c.id, title: c.title, text: book.slice(c.range[0], c.range[1] + 1).join(' ') }));
+  const cuts = [[0, 599], [600, 1199], [1200, 2099], [2100, 2799], [2800, 3999]];
+  const recordings = cuts.map((c, i) => { const h = hear(c[0], c[1], { intro: ['chapter', String(i + 1)] }); return { id: 'f' + i, name: 'Chapter ' + (i + 1) + '.mp3', duration: h.duration, words: h.words.map(w => [w.w, w.start, w.end]) }; });
+  const mixed = [recordings[3], recordings[0], recordings[4], recordings[1], recordings[2]];
+  const out = mapBook(chapters, mixed);
+  check('every Part gets a map', out.maps.length === 3 && out.report.every(r => r.coverage > 0.9), out.report);
+  check('recordings are put in book order, not the order given', out.maps[0].files.join() === 'f0,f1' && out.maps[1].files.join() === 'f2,f3' && out.maps[2].files.join() === 'f4', out.maps.map(m => m.files));
+  check('a map has one time per word of its Part', out.maps[0].times.length === 1200 && out.maps[1].times.length === 1600 && out.maps[2].times.length === 1200);
+  check('nothing is left unmatched', out.unmatched.length === 0, out.unmatched);
+  const partial = mapBook(chapters, [recordings[0]]);
+  check('a Part with no recording is reported as having none', partial.maps.length === 1 && partial.report.find(r => r.chapter === 'C').files === 0);
+  const junk = mapBook(chapters, [{ id: 'z', name: 'Bonus.mp3', duration: 100, words: Array.from({ length: 200 }, (_, i) => ['qq' + (i % 7), i * 0.4, i * 0.4 + 0.3]) }]);
+  check('a recording that is not in the book is named as unmatched', junk.unmatched[0] === 'Bonus.mp3' && junk.maps.length === 0, junk.unmatched);
+}
 
 console.log(failed ? '\n' + failed + ' check(s) failed' : '\nAll checks passed');
 process.exit(failed ? 1 : 0);

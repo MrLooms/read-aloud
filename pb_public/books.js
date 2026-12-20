@@ -365,11 +365,13 @@
             '<details><summary>' + preview(p.text) + '</summary>' + paragraphs(p.text) + '</details>' +
             '<p><button class="secondary small" data-act="pedit" data-id="' + p.id + '">Edit text</button></p></div>';
         }).join('') + '</div>').join('') +
+      '<div id="audioslot"></div>' +
       '<form id="bookinfo" class="card"><h2>Book details</h2><label for="itl">Title</label><input id="itl" type="text" maxlength="120" value="' + esc(b.title) + '" required>' +
       '<label for="iau">Author</label><input id="iau" type="text" maxlength="100" value="' + esc(b.author) + '">' +
       '<label for="iso">Where it came from</label><input id="iso" type="text" maxlength="200" value="' + esc(b.sourceNote) + '"><div class="msg"></div><p><button type="submit">Save details</button></p></form>' +
       '<form id="bookdel" class="card"><h2>Delete this book</h2><p class="muted">Deletes the text of the whole book from the server. This cannot be undone.</p>' +
       '<label for="idel">Type the book title to confirm</label><input id="idel" type="text" autocomplete="off"><div class="msg"></div><p><button class="danger" type="submit">Delete book</button></p></form>');
+    if (window.Audiobook) Audiobook.mount(id, b.title, data.chapters);
   }
 
   /* ---------- buttons and forms (app.js calls these) ---------- */

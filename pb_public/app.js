@@ -155,6 +155,7 @@
     try {
       if (window.Books && Books.acts[act]) { await Books.acts[act](b); return; }
       if (window.Live && Live.acts[act]) { await Live.acts[act](b); return; }
+      if (window.Audiobook && Audiobook.acts[act]) { await Audiobook.acts[act](b); return; }
       if (act === 'who') { state.who = b.dataset.who; return viewLogin(); }
       if (act === 'signup') { state.signup = true; return viewSignup(); }
       if (act === 'back') { state.signup = false; return viewLogin(); }
@@ -193,6 +194,7 @@
       await busy(btn, async () => {
         if (window.Books && Books.forms[f]) return Books.forms[f](ev.target, btn);
         if (window.Live && Live.forms[f]) return Live.forms[f](ev.target, btn);
+        if (window.Audiobook && Audiobook.forms[f]) return Audiobook.forms[f](ev.target, btn);
         if (f === 'login') {
           await Net.signIn(state.who, val('#user'), val('#pw'));
           return home();
