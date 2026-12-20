@@ -1,4 +1,4 @@
-"""Listen to one audio file and write every word it hears, with times, as JSON.
+r"""Listen to one audio file and write every word it hears, with times, as JSON.
 
     audio\.venv\Scripts\python.exe audio\transcribe.py chapter01.mp3 out.json [--model medium.en] [--device cuda|cpu]
 
@@ -24,6 +24,31 @@ def add_cuda_libraries():
             os.environ["PATH"] = folder + os.pathsep + os.environ.get("PATH", "")
 
 
+def load_audio(path):
+    # Decoded here, not by faster-whisper, because its own decoder call does not fit every PyAV version.
+    import av
+    import numpy as np
+
+    chunks = []
+    with av.open(path) as container:
+        stream = container.streams.audio[0]
+        resampler = av.AudioResampler(format="s16", layout="mono", rate=16000)
+        for frame in container.decode(stream):
+            out = resampler.resample(frame)
+            for f in (out if isinstance(out, list) else [out]):
+                if f is not None:
+                    chunks.append(f.to_ndarray().reshape(-1))
+        try:
+            out = resampler.resample(None)   # the last few samples
+            for f in (out if isinstance(out, list) else [out]):
+                if f is not None:
+                    chunks.append(f.to_ndarray().reshape(-1))
+        except Exception:
+            pass
+    audio = np.concatenate(chunks).astype(np.float32) / 32768.0
+    return audio, len(audio) / 16000.0
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("audio")
@@ -41,8 +66,9 @@ def main():
         print("GPU not usable (%s). Using the processor instead; this is much slower." % e, file=sys.stderr)
         model = WhisperModel(args.model, device="cpu", compute_type="int8")
 
+    audio, duration = load_audio(args.audio)
     segments, info = model.transcribe(
-        args.audio,
+        audio,
         language="en",
         word_timestamps=True,
         condition_on_previous_text=False,   # stops one mistake carrying into the next sentence
@@ -56,8 +82,8 @@ def main():
             if text:
                 words.append([text, round(w.start, 3), round(w.end, 3)])
     with open(args.out, "w", encoding="utf-8") as f:
-        json.dump({"duration": round(info.duration, 3), "words": words}, f)
-    print("%d words, %.1f minutes" % (len(words), info.duration / 60))
+        json.dump({"duration": round(duration, 3), "words": words}, f)
+    print("%d words, %.1f minutes" % (len(words), duration / 60))
 
 
 if __name__ == "__main__":
