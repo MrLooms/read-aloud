@@ -55,7 +55,7 @@ try {
   check('a word with no definition is refused', (await call(t1, 'apiTeacherVocabSave', book.id, [{ word: 'sea', definition: '  ' }])).status === 400);
   check('two words in one is refused', (await call(t1, 'apiTeacherVocabSave', book.id, [{ word: 'two words', definition: 'x' }])).status === 400);
   await call(t1, 'apiTeacherVocabSave', book.id, [{ word: 'reef', definition: 'A ridge of rock or coral.' }]);
-  const list = (await call(t1, 'apiTeacherVocab', book.id)).data.result;
+  const list = (await call(t1, 'apiTeacherVocab', book.id)).data.result.words;
   check('saving a word again changes it (no duplicate)', list.length === 2 && list.find(v => v.word === 'reef').definition === 'A ridge of rock or coral.', list);
 
   // --- before any reading, a student gets nothing
@@ -69,13 +69,27 @@ try {
   const d2 = (await call(alex, 'apiStudentDefine', 'reef')).data.result;
   check('an exact word finds its definition', d2.found && d2.definition === 'A ridge of rock or coral.', d2);
   const d3 = (await call(alex, 'apiStudentDefine', 'tide')).data.result;
-  check('a word with no definition is answered (found false)', d3.found === false && d3.word === 'tide', d3);
+  check('a word the teacher has not defined gets the dictionary meaning, marked as such', d3.found && d3.source === 'dictionary' && /sea/.test(d3.definition) && d3.definition.endsWith('.'), d3);
+  check('a teacher definition is marked as the teacher\'s', d2.source === 'teacher' && d1.source === 'teacher');
+  const d4 = (await call(alex, 'apiStudentDefine', 'circled')).data.result;
+  check('an -ed word finds the dictionary meaning of its base', d4.found && d4.source === 'dictionary', d4);
+  check('a name is not in the dictionary (found false)', (await call(alex, 'apiStudentDefine', 'Akira')).data.result.found === false);
+  check('dictionary is on by default', (await call(t1, 'apiTeacherVocab', book.id)).data.result.dictionary === true);
+  check('another teacher cannot switch my dictionary', (await call(t2, 'apiTeacherVocabDictionary', book.id, false)).status === 404);
+  check('a student cannot switch the dictionary', [401, 403].includes((await call(alex, 'apiTeacherVocabDictionary', book.id, false)).status));
   check('a word from a chapter that is not released is refused', (await call(alex, 'apiStudentDefine', 'lantern')).status === 404);
   check('something that is not a word is refused', (await call(alex, 'apiStudentDefine', '12 345')).status === 400);
   check('a student of another class sees nothing', (await call(bea, 'apiStudentDefine', 'reef')).status === 404);
   check('a teacher is not a student', [401, 403].includes((await call(t1, 'apiStudentDefine', 'reef')).status));
   await call(cam, 'apiStudentDefine', 'tide');
   await call(alex, 'apiStudentDefine', 'tide');       // repeat within seconds: counted once
+
+  // --- dictionary off: only the teacher's own words answer
+  await call(t1, 'apiTeacherVocabDictionary', book.id, false);
+  const off = (await call(alex, 'apiStudentDefine', 'tide')).data.result;
+  check('with the dictionary off an undefined word has no help', off.found === false && off.source === '', off);
+  check('with the dictionary off a teacher word still answers', (await call(alex, 'apiStudentDefine', 'reef')).data.result.found === true);
+  await call(t1, 'apiTeacherVocabDictionary', book.id, true);
 
   // --- glossary is private to the student
   check('a word is kept', (await call(alex, 'apiStudentGlossarySave', 'reef')).data.result.saved === true);
@@ -113,7 +127,7 @@ try {
   // --- removing
   const reefId = list.find(v => v.word === 'reef').id;
   check('another teacher cannot remove my word', (await call(t2, 'apiTeacherVocabDelete', book.id, reefId)).status === 404);
-  check('a word is removed from the list', (await call(t1, 'apiTeacherVocabDelete', book.id, reefId)).data.result === true && (await call(t1, 'apiTeacherVocab', book.id)).data.result.length === 1);
+  check('a word is removed from the list', (await call(t1, 'apiTeacherVocabDelete', book.id, reefId)).data.result === true && (await call(t1, 'apiTeacherVocab', book.id)).data.result.words.length === 1);
 
   // --- deleting the book clears its words, lookups and glossary
   await call(alex, 'apiStudentGlossarySave', 'gull');

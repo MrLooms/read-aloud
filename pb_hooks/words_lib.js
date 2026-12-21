@@ -30,6 +30,31 @@ function bases(key) {
   return out;
 }
 
+// Irregular forms the endings above cannot find.
+const IRREGULAR = { went: 'go', gone: 'go', saw: 'see', seen: 'see', took: 'take', taken: 'take', came: 'come', ran: 'run', made: 'make', said: 'say', got: 'get', gave: 'give', given: 'give', knew: 'know', known: 'know', thought: 'think', told: 'tell', found: 'find', felt: 'feel', left: 'leave', kept: 'keep', held: 'hold', brought: 'bring', began: 'begin', begun: 'begin', wrote: 'write', written: 'write', stood: 'stand', heard: 'hear', met: 'meet', sat: 'sit', spoke: 'speak', spoken: 'speak', fell: 'fall', fallen: 'fall', grew: 'grow', grown: 'grow', threw: 'throw', thrown: 'throw', flew: 'fly', flown: 'fly', drew: 'draw', drawn: 'draw', broke: 'break', broken: 'break', chose: 'choose', chosen: 'choose', rose: 'rise', risen: 'rise', woke: 'wake', swam: 'swim', sang: 'sing', sung: 'sing', hid: 'hide', hidden: 'hide', bit: 'bite', bitten: 'bite', caught: 'catch', taught: 'teach', fought: 'fight', bought: 'buy', sought: 'seek', slept: 'sleep', swept: 'sweep', crept: 'creep', wept: 'weep', built: 'build', sent: 'send', spent: 'spend', lent: 'lend', bent: 'bend', lost: 'lose', led: 'lead', fed: 'feed', fled: 'flee', sold: 'sell', shook: 'shake', shaken: 'shake', stole: 'steal', stolen: 'steal', froze: 'freeze', frozen: 'freeze', wore: 'wear', worn: 'wear', tore: 'tear', torn: 'tear', swore: 'swear', drove: 'drive', driven: 'drive', rode: 'ride', ridden: 'ride', ate: 'eat', eaten: 'eat', drank: 'drink', drunk: 'drink', children: 'child', men: 'man', women: 'woman', feet: 'foot', teeth: 'tooth', mice: 'mouse', geese: 'goose', people: 'person', wolves: 'wolf', knives: 'knife', lives: 'life', leaves: 'leaf', shelves: 'shelf', better: 'good', best: 'good', worse: 'bad', worst: 'bad' };
+
+// The bundled dictionary (Princeton WordNet, built by dev/build-dictionary.mjs). Files are split by the first two letters and kept in memory once read.
+function dictionaryLookup(key) {
+  const entryOf = k => {
+    if (k.length < 2) return null;
+    const name = 'dict:' + k.slice(0, 2);
+    let raw = $app.store().get(name);          // kept as text: the store is shared by every worker, and plain text is safe to share
+    if (typeof raw !== 'string') {
+      try { raw = toString($os.readFile(`${__hooks}/dict/${k.slice(0, 2)}.json`)); } catch (err) { raw = '{}'; }
+      $app.store().set(name, raw);
+    }
+    const hit = JSON.parse(raw)[k];
+    return hit === undefined ? null : hit;
+  };
+  const tried = [key].concat(IRREGULAR[key] ? [IRREGULAR[key]] : [], bases(key).slice(1));
+  for (let i = 0; i < tried.length; i++) {
+    let hit = entryOf(tried[i]);
+    if (typeof hit === 'string') hit = entryOf(hit);          // an irregular form that points at its base word
+    if (Array.isArray(hit)) return { definition: hit[1].charAt(0).toUpperCase() + hit[1].slice(1) + '.', pos: hit[0] };
+  }
+  return null;
+}
+
 function ownBook(ctx, id) {
   const teacher = ra.requireTeacher(ctx);
   const book = find(ctx.db, 'books', 'id = {:id} && teacher = {:t}', { id: text(id), t: teacher.id });
@@ -62,9 +87,16 @@ function readableChapters(db, s) {
 const API = {
   /* ----- teacher: the word list ----- */
 
+  apiTeacherVocabDictionary: (ctx, bookId, on) => {
+    const book = ownBook(ctx, bookId);
+    book.set('noDictionary', !on);
+    ctx.db.save(book);
+    return { dictionary: !!on };
+  },
+
   apiTeacherVocab: (ctx, bookId) => {
     const book = ownBook(ctx, bookId);
-    return list(ctx.db, 'vocab', 'book = {:b}', { b: book.id }, 'word').map(v => ({ id: v.id, word: v.getString('word'), definition: v.getString('definition'), pos: v.getString('pos') }));
+    return { dictionary: !book.getBool('noDictionary'), words: list(ctx.db, 'vocab', 'book = {:b}', { b: book.id }, 'word').map(v => ({ id: v.id, word: v.getString('word'), definition: v.getString('definition'), pos: v.getString('pos') })) };
   },
 
   // items: [{ word, definition, pos }]. A word that is already there is changed.
@@ -148,9 +180,11 @@ const API = {
       rec.set('student', me.id); rec.set('class', me.section); rec.set('chapter', chapter); rec.set('word', key);
       ctx.db.save(rec);
     }
-    const d = definitionFor(ctx.db, s.getString('book'), key);
+    const book = ctx.db.findRecordById('books', s.getString('book'));
+    let d = definitionFor(ctx.db, book.id, key), source = 'teacher';
+    if (!d && !book.getBool('noDictionary')) { d = dictionaryLookup(key); source = 'dictionary'; }
     const saved = !!find(ctx.db, 'glossary', 'student = {:s} && book = {:b} && word = {:w}', { s: me.id, b: s.getString('book'), w: key });
-    return { word: key, found: !!d, definition: d ? d.definition : '', pos: d ? d.pos : '', saved: saved };
+    return { word: key, found: !!d, definition: d ? d.definition : '', pos: d ? d.pos : '', saved: saved, source: d ? source : '' };
   },
 
   apiStudentGlossary: (ctx) => {
@@ -167,7 +201,8 @@ const API = {
     const book = s.getString('book');
     if (find(ctx.db, 'glossary', 'student = {:s} && book = {:b} && word = {:w}', { s: me.id, b: book, w: key })) return { saved: true };
     if (list(ctx.db, 'glossary', 'student = {:s}', { s: me.id }).length >= MAX_GLOSSARY) fail('Your word list is full. Remove some words first.');
-    const d = definitionFor(ctx.db, book, key);
+    const bookRec = ctx.db.findRecordById('books', book);
+    const d = definitionFor(ctx.db, book, key) || (bookRec.getBool('noDictionary') ? null : dictionaryLookup(key));
     const rec = new Record(ctx.db.findCollectionByNameOrId('glossary'));
     rec.set('student', me.id); rec.set('book', book); rec.set('word', key); rec.set('definition', d ? d.definition : '');
     ctx.db.save(rec);

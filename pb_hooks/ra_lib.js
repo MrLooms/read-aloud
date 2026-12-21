@@ -554,7 +554,7 @@ const API = {
 const LIVE_NAMES = ['apiTeacherChapterList', 'apiTeacherStartSession', 'apiTeacherSession', 'apiTeacherSessionControl', 'apiStudentSession', 'apiStudentChapter'];
 const AUDIO_NAMES = ['apiTeacherAudioList', 'apiTeacherAudioHeard', 'apiTeacherAudioMaps', 'apiTeacherSaveAudioMaps', 'apiTeacherAudioDelete', 'apiTeacherAudioClear'];
 AUDIO_NAMES.forEach(name => { API[name] = function () { return require(`${__hooks}/audio_lib.js`).API[name].apply(null, arguments); }; });
-const WORD_NAMES = ['apiTeacherVocab', 'apiTeacherVocabSave', 'apiTeacherVocabDelete', 'apiTeacherAiVocab', 'apiTeacherLookups', 'apiStudentDefine', 'apiStudentGlossary', 'apiStudentGlossarySave', 'apiStudentGlossaryRemove'];
+const WORD_NAMES = ['apiTeacherVocab', 'apiTeacherVocabDictionary', 'apiTeacherVocabSave', 'apiTeacherVocabDelete', 'apiTeacherAiVocab', 'apiTeacherLookups', 'apiStudentDefine', 'apiStudentGlossary', 'apiStudentGlossarySave', 'apiStudentGlossaryRemove'];
 WORD_NAMES.forEach(name => { API[name] = function () { return require(`${__hooks}/words_lib.js`).API[name].apply(null, arguments); }; });
 LIVE_NAMES.forEach(name => { API[name] = function () { return require(`${__hooks}/live_lib.js`).API[name].apply(null, arguments); }; });
 const READ_ONLY = ['apiTeacherVocab', 'apiTeacherAiVocab', 'apiTeacherLookups', 'apiStudentGlossary', 'apiTeacherAudioHeard', 'apiTeacherAudioMaps', 'apiTeacherChapterList', 'apiTeacherSession', 'apiStudentSession', 'apiStudentChapter', 'apiMe', 'apiTeacherDash', 'apiTeacherRoster', 'apiOwnerAccounts', 'apiTeacherBooks', 'apiTeacherBook', 'apiTeacherOcrStatus', 'apiTeacherAiReady', 'apiTeacherAiTidy', 'apiTeacherAiChapters'];

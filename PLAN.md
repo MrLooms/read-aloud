@@ -142,7 +142,7 @@ PDF or text upload in the browser (pdf.js self-hosted in `pb_public/vendor`), re
 Teacher console, synced highlight and scroll, WPM control, passage release and gating, projector view, accessibility settings.
 
 **Phase 3: Word tools**
-Tap-to-define, pronunciation, glossary, heatmap (ELL translation parked). **BUILT (Dec 2026):** teacher word list per book (`vocab`, by hand or AI-suggested then approved), student tap sheet with the teacher's kid-friendly definition (plurals and -ed/-ing find the base word), hear the word and the definition (browser voice; Kokoro audio later), My words (`glossary`), and a per-class heatmap of taps (`lookups`) with define-it-now. No outside dictionary: a tap sends nothing off the server. Only words in the released chapter can be looked up. `pb_hooks/words_lib.js`, `pb_public/words.js`, `dev/test-words.mjs`.
+Tap-to-define, pronunciation, glossary, heatmap (ELL translation parked). **BUILT (Dec 2026):** teacher word list per book (`vocab`, by hand or AI-suggested then approved), student tap sheet with the teacher's kid-friendly definition (plurals and -ed/-ing find the base word), hear the word and the definition (browser voice; Kokoro audio later), My words (`glossary`), and a per-class heatmap of taps (`lookups`) with define-it-now. Fallback for undefined words: a bundled offline dictionary (WordNet, 77k words, `pb_hooks/dict`, per-book switch), labelled as the dictionary's. No outside dictionary: a tap sends nothing off the server. Only words in the released chapter can be looked up. `pb_hooks/words_lib.js`, `pb_public/words.js`, `dev/test-words.mjs`.
 
 **Phase 4: Checkpoints**
 Comprehension and infer questions, pulse check, AI drafting, results view.

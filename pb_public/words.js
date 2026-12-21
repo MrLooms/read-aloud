@@ -38,7 +38,7 @@
       '<button type="button" class="secondary small" data-w="close" aria-label="Close">✕</button></div>' +
       (state === 'loading' ? '<p class="muted">Looking…</p>' :
         state === 'error' ? '<p>' + esc(w.message) + '</p>' :
-        w.found ? '<p class="wsheet-def">' + esc(w.definition) + '</p>' : '<p class="muted">There is no help for this word yet. Your teacher can see you tapped it.</p>') +
+        w.found ? '<p class="wsheet-def">' + esc(w.definition) + '</p>' + (w.source === 'dictionary' ? '<p class="muted">From the dictionary. It might not match this story.</p>' : '') : '<p class="muted">No help for this word yet. Your teacher can see you tapped it.</p>') +
       '<div class="row">' + (speak ? '<button type="button" class="secondary small" data-w="sayword">🔊 Hear the word</button>' : '') +
       (speak && w.found ? '<button type="button" class="secondary small" data-w="saydef">🔊 Hear it explained</button>' : '') +
       (state === 'ok' ? '<button type="button" class="small" data-w="save"' + (w.saved ? ' disabled' : '') + '>' + (w.saved ? '✓ In My words' : '☆ Keep in My words') + '</button>' : '') + '</div>';
@@ -123,14 +123,15 @@
 
   /* ---------- the teacher's word list (on a saved book) ---------- */
 
-  let vs = { bookId: '', chapters: [], list: [], ai: false, chapter: '', suggestions: null, working: '' };
+  let vs = { bookId: '', chapters: [], list: [], dictionary: true, ai: false, chapter: '', suggestions: null, working: '' };
 
   function vocabHtml() {
-    return '<div class="card"><h2>Word help</h2><p class="muted">Words you list here get a short definition when a student taps them. Students never see a word you have not defined. ' +
+    return '<div class="card"><h2>Word help</h2><p class="muted">Words you list here get a short definition when a student taps them. A word you have not defined shows a plain dictionary meaning instead (if you leave that on below), marked as the dictionary\'s. ' +
       'The AI can draft definitions for a chapter\'s hard words (it sees only that chapter\'s text); you read and change them before they are saved.</p>' +
       (vs.ai ? '<div class="row"><select id="vchap" aria-label="Chapter to suggest words for">' + vs.chapters.map(c => '<option value="' + c.id + '"' + (c.id === vs.chapter ? ' selected' : '') + '>' + esc(c.title) + '</option>').join('') + '</select>' +
         '<button data-act="vsuggest"' + (vs.working ? ' disabled' : '') + '>Suggest words with AI</button> <span class="muted">' + esc(vs.working) + '</span></div>' : '') +
       (vs.suggestions ? suggestionsHtml() : '') +
+      '<p><label class="check"><input type="checkbox" id="vdict"' + (vs.dictionary ? ' checked' : '') + '> Show a dictionary meaning for words I have not defined</label></p>' +
       (vs.list.length ? '<details><summary><strong>' + vs.list.length + ' words defined</strong></summary><table><tbody>' + vs.list.map(v => '<tr><td><strong>' + esc(v.word) + '</strong></td><td>' + esc(v.definition) + '</td><td class="row">' +
         '<button class="secondary small" data-act="vedit" data-id="' + v.id + '">Edit</button><button class="secondary small" data-act="vdel" data-id="' + v.id + '">Remove</button></td></tr>').join('') + '</tbody></table></details>' : '<p class="muted">No words defined yet.</p>') +
       '<form id="vadd"><div class="row"><div style="flex:1;min-width:8em"><label for="vword">Word</label><input id="vword" type="text" maxlength="40" required></div>' +
@@ -148,12 +149,12 @@
 
   function paintVocab() { const slot = $('#vocabslot'); if (!slot) return; if (document.activeElement && slot.contains(document.activeElement) && /INPUT/.test(document.activeElement.tagName)) return; slot.innerHTML = vocabHtml(); }
 
-  async function reloadVocab() { vs.list = await Net.call('apiTeacherVocab', vs.bookId); paintVocab(); }
+  async function reloadVocab() { const r = await Net.call('apiTeacherVocab', vs.bookId); vs.list = r.words; vs.dictionary = r.dictionary; paintVocab(); }
 
   async function mountVocab(bookId, chapters) {
-    vs = { bookId: bookId, chapters: chapters.map(c => ({ id: c.id, title: c.title })), list: [], ai: false, chapter: chapters[0] ? chapters[0].id : '', suggestions: null, working: '' };
+    vs = { bookId: bookId, chapters: chapters.map(c => ({ id: c.id, title: c.title })), list: [], dictionary: true, ai: false, chapter: chapters[0] ? chapters[0].id : '', suggestions: null, working: '' };
     try { vs.ai = (await Net.call('apiTeacherAiReady')).ready; } catch (e) { /* no AI */ }
-    try { vs.list = await Net.call('apiTeacherVocab', bookId); } catch (e) { /* empty */ }
+    try { const r = await Net.call('apiTeacherVocab', bookId); vs.list = r.words; vs.dictionary = r.dictionary; } catch (e) { /* empty */ }
     paintVocab();
   }
 
@@ -205,6 +206,10 @@
       await loadHeat();
     },
   };
+  document.addEventListener('change', async ev => {
+    if (ev.target.id !== 'vdict') return;
+    try { await Net.call('apiTeacherVocabDictionary', vs.bookId, ev.target.checked); vs.dictionary = ev.target.checked; } catch (e) { ev.target.checked = !ev.target.checked; alert(e.message); }
+  });
   const forms = {
     async vadd(form) {
       try {
