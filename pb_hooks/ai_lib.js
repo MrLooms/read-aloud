@@ -196,6 +196,87 @@ function chapters(ctx, input, hint) {
   return { chapters: kept, ok: true };
 }
 
+// Kid-friendly definitions for the hard words of one chapter. The chapter text is the teacher's own upload; no student information is sent.
+// The teacher reads and edits every suggestion before any student sees it.
+const VOCAB_CHUNK = 20000;
+const VOCAB_SYSTEM = [
+  'You help a teacher prepare word help for students aged about 11 to 13 reading a novel aloud in class, some of whom are still learning English.',
+  'From the passage you receive, choose words (and a few short fixed phrases only if they are idioms) that students are likely not to know: uncommon, technical, figurative or old-fashioned words, and place words that need explaining. Skip names of people, very common words, and words a child of 11 would know.',
+  'For each, give a definition in plain, simple English of at most 20 words, for the sense used in this passage, with no words harder than the one being defined. Do not repeat the word in its own definition. Do not quote the book.',
+  '"forms" lists the exact lowercase forms of that word as they appear in the passage (for example ["gull","gulls"]). Each form is one word with no spaces. "pos" is a short part of speech such as noun, verb, adjective, adverb.',
+  'Do not include any word on the "already defined" list. Return at most 60 entries.',
+].join(' ');
+const VOCAB_ONLY_SYSTEM = [
+  'You help a teacher prepare word help for students aged about 11 to 13 reading a novel aloud in class, some of whom are still learning English.',
+  'You receive a passage and a list of words from it. Give each listed word a definition in plain, simple English of at most 20 words, for the sense used in this passage, with no words harder than the one being defined and without repeating the word. If a listed word is a name, return no entry for it.',
+  '"forms" lists the exact lowercase forms of that word as they appear in the passage. "pos" is a short part of speech such as noun, verb, adjective, adverb.',
+].join(' ');
+const VOCAB_SCHEMA = {
+  type: 'object',
+  properties: { words: { type: 'array', items: { type: 'object', properties: { forms: { type: 'array', items: { type: 'string' } }, pos: { type: 'string' }, definition: { type: 'string' } }, required: ['forms', 'pos', 'definition'], additionalProperties: false } } },
+  required: ['words'],
+  additionalProperties: false,
+};
+
+// text: the chapter. have: words already defined. only: words to define (null = choose them). present: the words that really occur in the text.
+function vocab(ctx, body, have, only, present) {
+  if (ctx.auth.collection().name !== 'teachers') throw problem('Teachers only.', 403);
+  const cfg = config();
+  if (!cfg) throw problem('AI is not set up on this server.', 503);
+  const chunks = [];
+  const paras = String(body).split(/\n{2,}/);
+  let cur = '';
+  paras.forEach(p => { if (cur && cur.length + p.length > VOCAB_CHUNK) { chunks.push(cur); cur = ''; } cur += (cur ? '\n\n' : '') + p; });
+  if (cur) chunks.push(cur);
+  const chars = String(body).length;
+  const day = 'ai:' + ctx.auth.id + ':' + new Date().toISOString().slice(0, 10);
+  const used = Number($app.store().get(day) || 0);
+  if (used + chars > DAILY_CHARS) throw problem('The AI limit for today has been reached. Try again tomorrow.', 429);
+
+  const known = {};
+  have.forEach(w => { known[w] = true; });
+  const out = [];
+  const seen = {};
+  for (let i = 0; i < chunks.length; i++) {
+    let res;
+    try {
+      res = $http.send({
+        url: cfg.url + '/v1/messages', method: 'POST', timeout: 150,
+        headers: { 'x-api-key': cfg.key, 'anthropic-version': '2026-10-21', 'content-type': 'application/json' },
+        body: JSON.stringify({
+          model: cfg.model, max_tokens: 8000, thinking: { type: 'disabled' },
+          system: only ? VOCAB_ONLY_SYSTEM : VOCAB_SYSTEM,
+          messages: [{ role: 'user', content: (only ? 'Words to define: ' + only.join(', ') + '\n\n' : 'Already defined: ' + have.slice(0, 400).join(', ') + '\n\n') + chunks[i] }],
+          output_config: { format: { type: 'json_schema', schema: VOCAB_SCHEMA } },
+        }),
+      });
+    } catch (err) {
+      throw problem('The AI service could not be reached. Check the server\'s internet connection and try again.', 503);
+    }
+    if (res.statusCode === 401 || res.statusCode === 403) throw problem('The AI key was not accepted. Ask whoever runs the server to check ai-key.txt.', 503);
+    if (res.statusCode === 429 || res.statusCode === 529) throw problem('The AI service is busy. Please wait a minute and try again.', 503);
+    if (res.statusCode !== 200) { $app.logger().error('ai vocab failed', 'status', res.statusCode); throw problem('The AI service gave an error. Please try again.', 502); }
+    const reply = res.json;
+    if (!reply || reply.stop_reason !== 'end_turn' || !Array.isArray(reply.content)) continue;
+    const block = reply.content.filter(c => c && c.type === 'text')[0];
+    let parsed;
+    try { parsed = JSON.parse(block.text); } catch (err) { continue; }
+    if (!parsed || !Array.isArray(parsed.words)) continue;
+    parsed.words.forEach(w => {
+      if (!w || !Array.isArray(w.forms)) return;
+      const def = String(w.definition || '').replace(/\s+/g, ' ').trim();
+      if (!def || def.length > 300) return;
+      // only forms that really occur in the chapter, as single words, not already defined, not repeated
+      const forms = w.forms.map(f => require(`${__hooks}/words_lib.js`).wordKey(f)).filter(f => f && present[f] && !known[f] && !seen[f] && (!only || only.indexOf(f) >= 0));
+      if (!forms.length) return;
+      forms.forEach(f => { seen[f] = true; });
+      out.push({ forms: forms, pos: String(w.pos || '').slice(0, 20), definition: def });
+    });
+  }
+  $app.store().set(day, used + chars);
+  return { suggestions: out.slice(0, only ? 60 : 120) };
+}
+
 // Reading scanned pages by sight (see ocr/vision-lib.mjs): the teacher picks a cheaper or a more accurate model.
 const VISION_MODELS = { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-5' };
 function visionConfig(choice) {
@@ -204,4 +285,4 @@ function visionConfig(choice) {
   return { key: cfg.key, url: cfg.url, model: VISION_MODELS[choice] || VISION_MODELS.haiku };
 }
 
-module.exports = { ready: ready, tidy: tidy, chapters: chapters, visionConfig: visionConfig };
+module.exports = { ready: ready, tidy: tidy, chapters: chapters, vocab: vocab, visionConfig: visionConfig };

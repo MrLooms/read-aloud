@@ -155,6 +155,10 @@
     ['wheel', 'touchmove', 'keydown'].forEach(t => window.addEventListener(t, stopFollowing, { passive: true }));
     back.addEventListener('click', () => { follow = true; shown = -1; shownWord = -1; update(true); });
 
+    if (opts.onWord) body.addEventListener('click', e => {
+      const s = e.target.closest('.w');
+      if (s) opts.onWord(Number(s.dataset.i), s.textContent, s);
+    });
     if (opts.onPick) body.addEventListener('click', e => {
       const s = e.target.closest('.w');
       if (!s) return;

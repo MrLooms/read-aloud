@@ -100,7 +100,7 @@ const API = {
     const book = ctx.db.findRecordById('books', s.getString('book'));
     const chapters = list(ctx.db, 'chapters', 'book = {:b}', { b: book.id }, 'ord').map(c => ({ id: c.id, ord: c.getInt('ord'), title: c.getString('title') }));
     return {
-      active: true, className: cls.getString('name'), bookTitle: book.getString('title'), chapterTitle: chapter.getString('title'),
+      active: true, bookId: book.id, className: cls.getString('name'), bookTitle: book.getString('title'), chapterTitle: chapter.getString('title'),
       text: chapterText(ctx.db, chapter.id), session: state(s, nowMs()), chapters: chapters, visible: visibleIds(s),
       students: list(ctx.db, 'students', 'class = {:c}', { c: cls.id }).length,
       audioInfo: audioLib().playerInfo(ctx.db, chapter.id),

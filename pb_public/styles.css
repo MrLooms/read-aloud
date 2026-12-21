@@ -93,3 +93,13 @@ body.projector .reader { border: none; border-radius: 0; min-height: 100vh; }
 body.projector .rtext { max-width: 38em; font-size: calc(var(--rsize) * 1.5); }
 @media (prefers-reduced-motion: reduce) { .projbar { transition: none; } }
 .reader[data-hl] .w.hl-word { background: var(--rink); color: var(--rbg); text-decoration: none; box-shadow: none; border-radius: 4px; }
+
+/* word tools */
+.reader .w { cursor: pointer; }
+.reader .w.tapped { outline: 2px solid var(--accent, #2a5bd7); outline-offset: 1px; border-radius: 4px; }
+.wsheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; background: #fff; color: #1d2433; border-top: 3px solid #2a5bd7; box-shadow: 0 -6px 24px rgba(0,0,0,.25); padding: 14px 18px 18px; max-width: 42rem; margin: 0 auto; border-radius: 14px 14px 0 0; }
+.wsheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.wsheet-word { font-size: 1.6rem; }
+.wsheet-def { font-size: 1.2rem; line-height: 1.45; margin: .4em 0 .8em; }
+.gloss { position: fixed; inset: 0; z-index: 60; background: rgba(20,25,40,.55); display: flex; align-items: flex-start; justify-content: center; padding: 4vh 12px; overflow: auto; }
+.gloss-card { background: #fff; color: #1d2433; border-radius: 12px; padding: 18px; max-width: 40rem; width: 100%; }

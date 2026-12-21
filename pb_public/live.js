@@ -66,7 +66,7 @@
         '<label class="check"><input type="checkbox" id="ckeep" checked> Keep earlier chapters open to students</label>' +
         '<button data-act="liverelease">Release this chapter</button>' +
         '<button class="danger" data-act="liveend" data-id="' + classId + '" data-console="1">End the reading</button>' +
-      '</div><div id="cmsg"></div></div>' + Reader.prefsHtml() + '<div id="rbox"></div></div>', false);
+      '</div><div id="cmsg"></div></div>' + (window.Words ? Words.heatCard(classId, data.bookId, data.session.chapter) : '') + Reader.prefsHtml() + '<div id="rbox"></div></div>', false);
     document.querySelector('.page').classList.add('wide');
     Reader.mount($('#rbox'), { text: data.text, copyable: true, clock: Reader.clockFor(() => con && con.st, () => con ? con.offset : 0, () => con && con.audioInfo && con.audioInfo.times), onPick: word => control('seek', word) });
     paintControls();
@@ -147,12 +147,12 @@
 
   function readerPage(title, bookTitle, text, isKept) {
     RA.page(RA.top('') + '<span id="livemark" hidden></span>' +
-      '<h1>' + esc(title) + '</h1><p class="muted">' + esc(bookTitle) + '</p>' +
-      '<div class="row space livebar"><span id="livestate" class="livestate" aria-live="polite"></span><span id="aud"></span><span id="liveconn"></span>' +
+      '<h1>' + esc(title) + '</h1><p class="muted">' + esc(bookTitle) + ' &middot; Tap a word to see what it means.</p>' +
+      '<div class="row space livebar"><span id="livestate" class="livestate" aria-live="polite"></span><span id="aud"></span><span id="liveconn"></span><button class="secondary small" data-act="wordsopen">My words</button>' +
         (isKept ? '<button data-act="livenow">Back to the live reading</button>' : '<span id="keptslot"></span>') + '</div>' +
       Reader.prefsHtml() + '<div id="rbox"></div>');
     document.querySelector('.page').classList.add('wide');
-    Reader.mount($('#rbox'), { text: text, clock: isKept ? null : Reader.clockFor(() => st, () => offset, () => audioInfo && audioInfo.times) });
+    Reader.mount($('#rbox'), { text: text, onWord: window.Words ? Words.tap : null, clock: isKept ? null : Reader.clockFor(() => st, () => offset, () => audioInfo && audioInfo.times) });
     if (engine) engine.setMuted(isKept || soundMuted);
     paintKept(); paintState(); paintAudio();
   }

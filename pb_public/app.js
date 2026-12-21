@@ -5,7 +5,7 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const $ = (sel, root) => (root || app).querySelector(sel);
   const val = sel => ($(sel) ? $(sel).value : '');
-  const page = (html, narrow) => { app.innerHTML = '<div class="page' + (narrow ? ' narrow' : '') + '">' + html + '</div>'; };
+  const page = (html, narrow) => { if (window.Words) Words.close(); app.innerHTML = '<div class="page' + (narrow ? ' narrow' : '') + '">' + html + '</div>'; };
   const err = msg => '<div class="error" role="alert">' + esc(msg) + '</div>';
   const showError = (e, where) => { const box = $(where || '#msg'); if (box) box.innerHTML = err(e.message || 'Something went wrong.'); };
   const busy = async (btn, fn) => {
@@ -156,6 +156,7 @@
       if (window.Books && Books.acts[act]) { await Books.acts[act](b); return; }
       if (window.Live && Live.acts[act]) { await Live.acts[act](b); return; }
       if (window.Audiobook && Audiobook.acts[act]) { await Audiobook.acts[act](b); return; }
+      if (window.Words && Words.acts[act]) { await Words.acts[act](b); return; }
       if (act === 'who') { state.who = b.dataset.who; return viewLogin(); }
       if (act === 'signup') { state.signup = true; return viewSignup(); }
       if (act === 'back') { state.signup = false; return viewLogin(); }
@@ -195,6 +196,7 @@
         if (window.Books && Books.forms[f]) return Books.forms[f](ev.target, btn);
         if (window.Live && Live.forms[f]) return Live.forms[f](ev.target, btn);
         if (window.Audiobook && Audiobook.forms[f]) return Audiobook.forms[f](ev.target, btn);
+        if (window.Words && Words.forms[f]) return Words.forms[f](ev.target, btn);
         if (f === 'login') {
           await Net.signIn(state.who, val('#user'), val('#pw'));
           return home();
