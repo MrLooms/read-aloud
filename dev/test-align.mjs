@@ -1,6 +1,6 @@
 // Checks matching a recogniser's words to the book text, with made-up data and invented mistakes.   node dev/test-align.mjs
 import { createRequire } from 'node:module';
-const { align, assemble, normalize, tokensOf, mapBook } = createRequire(import.meta.url)('../pb_public/align.js');
+const { align, assemble, normalize, tokensOf, mapBook, monotone } = createRequire(import.meta.url)('../pb_public/align.js');
 
 let failed = 0;
 const check = (name, ok, extra) => {
@@ -85,6 +85,12 @@ check('a stretch that is just one recording needs only that file', one.files.len
   check('a Part with no recording is reported as having none', partial.maps.length === 1 && partial.report.find(r => r.chapter === 'C').files === 0);
   const junk = mapBook(chapters, [{ id: 'z', name: 'Bonus.mp3', duration: 100, words: Array.from({ length: 200 }, (_, i) => ['qq' + (i % 7), i * 0.4, i * 0.4 + 0.3]) }]);
   check('a recording that is not in the book is named as unmatched', junk.unmatched[0] === 'Bonus.mp3' && junk.maps.length === 0, junk.unmatched);
+}
+
+{
+  const m = monotone([0, 1, 2, 3, 900, 5, 6, 7, 0.5, 9, 10]);
+  check('stray times are smoothed so times only go forward', m.fixed === 2 && m.times.every((v, i, a) => i === 0 || v >= a[i - 1]) && m.times[4] === 4 && m.times[8] === 8, m);
+  check('good times are left alone', monotone([0, 0.5, 0.5, 2]).fixed === 0);
 }
 
 console.log(failed ? '\n' + failed + ' check(s) failed' : '\nAll checks passed');

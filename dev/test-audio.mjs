@@ -77,7 +77,10 @@ try {
   check('a wrong number of times is refused', (await call(t1, 'apiTeacherSaveAudioMaps', book.id, [Object.assign({}, maps[0], { times: maps[0].times.slice(1) })])).status === 400);
   check('a recording from nowhere is refused', (await call(t1, 'apiTeacherSaveAudioMaps', book.id, [Object.assign({}, maps[0], { files: ['nonexistent1'] })])).status === 400);
   check('another teacher cannot save maps', (await call(t2, 'apiTeacherSaveAudioMaps', book.id, maps)).status === 404);
-  const saved = await call(t1, 'apiTeacherSaveAudioMaps', book.id, maps);
+  // one word stamped far too late (a listening slip): students must still get times that only go forward
+  const bad = JSON.parse(JSON.stringify(maps));
+  bad[0].times[50] = bad[0].times[390];
+  const saved = await call(t1, 'apiTeacherSaveAudioMaps', book.id, bad);
   check('the maps are saved', saved.status === 200, saved.data);
   const summary = (await call(t1, 'apiTeacherAudioMaps', book.id)).data.result;
   check('the teacher can see which chapters have audio', summary.length === 2 && summary.find(m => m.chapter === ch1.id).files === 2, summary);
@@ -90,6 +93,7 @@ try {
   check('the teacher can switch the audiobook on', on.status === 200 && on.data.result.session.audio === true && on.data.result.session.span > 20, on.data);
   const s1 = (await call(a, 'apiStudentSession', '', '')).data.result;
   check('students get the recordings and a time for every word', s1.audioInfo && s1.audioInfo.files.length === 2 && s1.audioInfo.times.length === 400 && s1.audioInfo.files[1].offset > 0, s1.audioInfo && s1.audioInfo.files);
+  check('a stray time is smoothed so the highlight cannot freeze', s1.audioInfo.times.every((v, i, a) => i === 0 || v >= a[i - 1]) && s1.audioInfo.times[50] < s1.audioInfo.times[52], s1.audioInfo.times.slice(48, 54));
   check('and are not sent them again once they have them', (await call(a, 'apiStudentSession', ch1.id, ch1.id)).data.result.audioInfo === undefined);
   const mine = await getFile(a, file1);
   check('a student in the class can fetch a released recording', mine.status === 200 && mine.size > 100, mine);

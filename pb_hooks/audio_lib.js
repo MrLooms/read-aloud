@@ -127,12 +127,44 @@ function fileIds(map) {
   try { return JSON.parse(map.getString('files') || '[]').map(f => String(f.id)); } catch (e) { return []; }
 }
 
+// Word times must only ever go forward. A single misheard stretch (a word stamped far too early or late) would otherwise break the lookup of "which word
+// is being spoken now" and freeze the highlight on the same word while the audio plays on. Keep the longest run of times that goes forward and
+// spread the stragglers evenly between their neighbours. Returns { times, fixed }.
+function monotone(times) {
+  const n = times.length;
+  const prev = new Array(n).fill(-1), tailAt = [];          // tailAt[k]: index of the smallest last value of a run of length k + 1
+  for (let i = 0; i < n; i++) {
+    let lo = 0, hi = tailAt.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (times[tailAt[mid]] <= times[i]) lo = mid + 1; else hi = mid; }
+    if (lo > 0) prev[i] = tailAt[lo - 1];
+    tailAt[lo] = i;
+  }
+  const keep = new Array(n).fill(false);
+  for (let i = tailAt.length ? tailAt[tailAt.length - 1] : -1; i >= 0; i = prev[i]) keep[i] = true;
+  const out = times.slice();
+  let fixed = 0, last = -1;
+  for (let i = 0; i <= n; i++) {
+    if (i < n && !keep[i]) continue;
+    if (i - last > 1) {                                       // the stragglers between two kept words (or an end)
+      const a = last < 0 ? null : out[last], b = i >= n ? null : out[i];
+      for (let j = last + 1; j < i; j++) {
+        const f = (j - last) / (i - last);
+        out[j] = a === null ? (b === null ? 0 : b) : (b === null ? a : a + (b - a) * f);
+        fixed++;
+      }
+    }
+    last = i;
+  }
+  return { times: out, fixed: fixed };
+}
+
 // What a player needs for a chapter: the recordings in order with where each starts on the joined timeline, and a second for every word.
 function playerInfo(db, chapterId) {
   const map = find(db, 'audio_maps', 'chapter = {:c}', { c: chapterId });
   if (!map) return null;
   let files = [], times = [];
   try { files = JSON.parse(map.getString('files') || '[]'); times = JSON.parse(map.getString('times') || '[]'); } catch (e) { return null; }
+  times = monotone(times.map(Number)).times;     // maps saved before this check may hold a stray time
   return { files: files, times: times, duration: files.reduce((t, f) => Math.max(t, f.offset + f.duration), 0) };
 }
 
@@ -176,13 +208,13 @@ const API = {
       const files = ids.map(id => { const f = { id: id, duration: recs[id].getFloat('duration'), offset: Math.round(offset * 100) / 100 }; offset += f.duration; return f; });
       const times = Array.isArray(m.times) ? m.times : [];
       if (times.length !== words) fail('The times for "' + chapter.getString('title') + '" do not match its text (' + times.length + ' of ' + words + ' words). Match the book again.');
-      let prev = 0;
-      const clean = times.map(t => {
+      // Times only go forward. A stray time is spread between its neighbours; it must not hold every later word back at its value
+      // (that froze the highlight on one word while the audio played on).
+      const clean = monotone(times.map(t => {
         const n = Number(t);
         if (!isFinite(n) || n < 0 || n > offset + 1) fail('The times for "' + chapter.getString('title') + '" are not valid.');
-        prev = Math.max(prev, Math.round(n * 100) / 100);
-        return prev;
-      });
+        return Math.round(n * 100) / 100;
+      })).times.map(n => Math.round(n * 100) / 100);
       const old = find(ctx.db, 'audio_maps', 'chapter = {:c}', { c: chapter.id });
       if (old) ctx.db.delete(old);
       const rec = new Record(ctx.db.findCollectionByNameOrId('audio_maps'));

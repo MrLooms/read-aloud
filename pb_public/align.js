@@ -207,6 +207,37 @@ function assemble(recordings, range) {
   return { files: files, times: times, covered: covered / times.length };
 }
 
+// Word times must only ever go forward. A single misheard stretch (a word stamped far too early or late) would otherwise break the lookup of "which word
+// is being spoken now" and freeze the highlight on the same word while the audio plays on. Keep the longest run of times that goes forward and
+// spread the stragglers evenly between their neighbours. Returns { times, fixed }.
+function monotone(times) {
+  const n = times.length;
+  const prev = new Array(n).fill(-1), tailAt = [];          // tailAt[k]: index of the smallest last value of a run of length k + 1
+  for (let i = 0; i < n; i++) {
+    let lo = 0, hi = tailAt.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (times[tailAt[mid]] <= times[i]) lo = mid + 1; else hi = mid; }
+    if (lo > 0) prev[i] = tailAt[lo - 1];
+    tailAt[lo] = i;
+  }
+  const keep = new Array(n).fill(false);
+  for (let i = tailAt.length ? tailAt[tailAt.length - 1] : -1; i >= 0; i = prev[i]) keep[i] = true;
+  const out = times.slice();
+  let fixed = 0, last = -1;
+  for (let i = 0; i <= n; i++) {
+    if (i < n && !keep[i]) continue;
+    if (i - last > 1) {                                       // the stragglers between two kept words (or an end)
+      const a = last < 0 ? null : out[last], b = i >= n ? null : out[i];
+      for (let j = last + 1; j < i; j++) {
+        const f = (j - last) / (i - last);
+        out[j] = a === null ? (b === null ? 0 : b) : (b === null ? a : a + (b - a) * f);
+        fixed++;
+      }
+    }
+    last = i;
+  }
+  return { times: out, fixed: fixed };
+}
+
 // The whole job for a book: chapters [{ id, title, text }], recordings [{ id, name, duration, words: [[word, start, end], ...] }] in any order.
 // Returns { maps: [{ chapter, files: [recording ids in order], times, coverage, note }] for chapters that have audio,
 //           report: [{ chapter, title, files, coverage, gaps, note }] for every chapter, unmatched: [names of recordings found nowhere] }.
@@ -226,11 +257,11 @@ function mapBook(chapters, recordings) {
     if (a.covered < 0.9) bits.push('Only ' + Math.round(a.covered * 100) + '% of the words were found in the audio.');
     if (gaps) bits.push(gaps + ' stretch' + (gaps > 1 ? 'es' : '') + ' of over 3 seconds (' + Math.round(gapSeconds) + ' s in all) could not be matched word by word.');
     const note = bits.join(' ');
-    maps.push({ chapter: c.id, files: a.files.map(f => f.name), times: a.times.map(t => Math.round(t * 100) / 100), coverage: Math.round(a.covered * 1000) / 1000, note: note });
+    maps.push({ chapter: c.id, files: a.files.map(f => f.name), times: monotone(a.times).times.map(t => Math.round(t * 100) / 100), coverage: Math.round(a.covered * 1000) / 1000, note: note });
     report.push({ chapter: c.id, title: c.title, files: a.files.length, coverage: a.covered, gaps: gaps, note: note });
   });
   return { maps: maps, report: report, unmatched: recs.filter(r => !r.result.found).map(r => r.name) };
 }
 
-const api = { normalize: normalize, tokensOf: tokensOf, prepare: prepare, align: align, assemble: assemble, mapBook: mapBook };
+const api = { normalize: normalize, tokensOf: tokensOf, prepare: prepare, align: align, assemble: assemble, monotone: monotone, mapBook: mapBook };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else window.Align = api;
