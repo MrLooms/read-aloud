@@ -6,7 +6,10 @@
 
   /* ---------- the teacher's class card ---------- */
 
-  const chapterOptions = list => list.map(c => '<option value="' + c.id + '">' + esc(c.title) + ' (' + c.words + ' words, about ' + Math.max(1, Math.round(c.words / 150)) + ' min)</option>').join('');
+  // remembered on this computer; on unless the teacher turns it off
+  const KEEP = 'read-aloud-keep';
+  const keepOn = () => localStorage.getItem(KEEP) !== 'off';
+  const chapterOptions = (list, chosen) => list.map(c => '<option value="' + c.id + '"' + (c.id === chosen ? ' selected' : '') + '>' + esc(c.title) + ' (' + c.words + ' words, about ' + Math.max(1, Math.round(c.words / 150)) + ' min)</option>').join('');
 
   async function cardHtml(classId) {
     let sess = { active: false };
@@ -19,12 +22,19 @@
     let books = [], chapters = [];
     try { books = await Net.call('apiTeacherBooks'); } catch (e) { /* none */ }
     if (!books.length) return '<div class="card"><h2>Reading together</h2><p class="muted">Add a book first (on the main page), then you can start reading it with this class.</p></div>';
-    try { chapters = await Net.call('apiTeacherChapterList', books[0].id); } catch (e) { /* empty */ }
-    return '<div class="card"><h2>Reading together</h2><form id="livestart"><label for="lbook">Book</label>' +
-      '<select id="lbook" data-live-book>' + books.map(b => '<option value="' + b.id + '">' + esc(b.title) + '</option>').join('') + '</select>' +
-      '<label for="lchap">Start with</label><select id="lchap">' + chapterOptions(chapters) + '</select><div id="msg"></div>' +
+    // open the list where this class is: the chapter it did not finish, or the one after the last it did
+    const last = sess.last;
+    const book = books.find(b => last && b.id === last.book) || books[0];
+    try { chapters = await Net.call('apiTeacherChapterList', book.id); } catch (e) { /* empty */ }
+    const at = last ? chapters.findIndex(c => c.id === last.chapter) : -1;
+    const pick = at < 0 ? 0 : Math.min(chapters.length - 1, at + (last.finished ? 1 : 0));
+    return '<div class="card"><h2>Reading together</h2>' + (at < 0 ? '' : '<p>Last time: <strong>' + esc(chapters[at].title) + '</strong> (' + (last.finished ? 'finished' : 'not finished') + ').</p>') +
+      '<form id="livestart"><label for="lbook">Book</label>' +
+      '<select id="lbook" data-live-book>' + books.map(b => '<option value="' + b.id + '"' + (b.id === book.id ? ' selected' : '') + '>' + esc(b.title) + '</option>').join('') + '</select>' +
+      '<label for="lchap">Read</label><select id="lchap">' + chapterOptions(chapters, chapters[pick] && chapters[pick].id) + '</select>' +
+      '<label class="check"><input type="checkbox" id="lkeep"' + (keepOn() ? ' checked' : '') + '> Students can reread the chapters they have already had</label><div id="msg"></div>' +
       '<p><button type="submit" data-class="' + classId + '">Start reading</button></p>' +
-      '<p class="muted">Students see only the chapter you release, when you release it.</p></form></div>';
+      '<p class="muted">Students see only the chapter being read, and earlier ones if ticked.</p></form></div>';
   }
 
   document.addEventListener('change', async ev => {
@@ -79,6 +89,7 @@
     con = { classId: classId, data: data, st: data.session, offset: offsetFrom(data.session.now, t0), audioInfo: data.audioInfo || null, engine: null };
     const idx = data.chapters.findIndex(c => c.id === data.session.chapter);
     const next = data.chapters[idx + 1];
+    con.next = next || null;
     const pane = (id, html) => '<div class="conpane" data-pane="' + id + '">' + html + '</div>';
     RA.page(RA.top('', '<button class="secondary" data-act="liveback">Back to the class</button>') +
       '<div id="liveconsole"><h1>' + esc(data.bookTitle) + ' &ndash; ' + esc(data.chapterTitle) + '</h1>' +
@@ -92,16 +103,13 @@
       '</div>' + (data.audioInfo ? '<div class="row" style="margin-top:8px"><label class="check"><input type="checkbox" id="caudio"> Read with the audiobook</label>' +
         '<label for="crate" class="inline">Speed</label><select id="crate">' + [70, 80, 90, 100, 110, 120, 130].map(v => '<option value="' + v + '"' + (v === (data.session.rate || 100) ? ' selected' : '') + '>' + v + '%</option>').join('') + '</select>' +
         '<label class="check"><input type="checkbox" id="csound"> Play the sound on this computer</label></div>' : '') +
-      '<div class="row" style="margin-top:8px">' +
-        '<select id="crel" aria-label="Chapter to release">' + data.chapters.map(c => '<option value="' + c.id + '"' + (next && c.id === next.id ? ' selected' : '') + '>' + esc(c.title) + (c.id === data.session.chapter ? ' (now)' : '') + '</option>').join('') + '</select>' +
-        '<button class="secondary" data-act="liverelease">Release this chapter</button>' +
-      '</div><div class="contabs" role="group" aria-label="What to see">' + TABS.map(t => '<button type="button" class="contab" data-act="livetab" data-tab="' + t[0] + '">' + t[1] + (t[0] === 'responses' ? ' <span id="respbadge" class="badge awaynow" hidden></span>' : '') + '</button>').join('') +
+      (next ? '<div class="row" style="margin-top:8px"><button id="cnext" data-act="livenext" hidden>Next chapter: ' + esc(next.title) + ' &rarr;</button></div>' : '') +
+      '<div class="contabs" role="group" aria-label="What to see">' + TABS.map(t => '<button type="button" class="contab" data-act="livetab" data-tab="' + t[0] + '">' + t[1] + (t[0] === 'responses' ? ' <span id="respbadge" class="badge awaynow" hidden></span>' : '') + '</button>').join('') +
       '</div><div id="cmsg"></div></div>' +
       pane('text', '<p class="muted">Click a line to move the class there.</p>' + Reactions.spotsHtml() + '<div id="rbox"></div>') +
       pane('responses', (window.Checks ? Checks.consoleHtml() : '') + Discuss.consoleHtml() + Sketch.consoleHtml()) +
       pane('class', Reactions.consoleHtml() + Away.consoleHtml() + (window.Words ? Words.heatCard(classId, data.bookId, data.session.chapter) : '')) +
-      pane('settings', '<div class="card"><h2>While reading</h2>' + (window.Checks ? Checks.settingsHtml() : '') +
-        '<label class="check"><input type="checkbox" id="ckeep" checked> Keep earlier chapters open to students when releasing the next</label></div>' + Reader.prefsHtml() +
+      pane('settings', '<div class="card"><h2>While reading</h2>' + (window.Checks ? Checks.settingsHtml() : '') + '</div>' + Reader.prefsHtml() +
         '<p><button class="danger" data-act="liveend" data-id="' + classId + '" data-console="1">End the reading</button></p>') +
       '</div>', false);
     document.querySelector('.page').classList.add('wide');
@@ -174,6 +182,15 @@
     const a = $('#caudio'); if (a) a.checked = !!con.st.audio;
     const r = $('#crate'); if (r) { r.value = String(con.st.rate || 100); r.disabled = !con.st.audio; }
   }
+
+  // "Next chapter" shows once the reading is in the last lines of this one.
+  function paintNext() {
+    const b = $('#cnext');
+    if (!b || !con || !con.clock) return;
+    const pos = con.clock();
+    b.hidden = !(pos !== null && pos >= con.st.wordCount - 30);
+  }
+  setInterval(paintNext, 500);
 
   function stopConsoleAudio() { if (con && con.engine) { con.engine.stop(); con.engine = null; } }
 
@@ -329,10 +346,9 @@
       if (!window.open('?screen=reading&class=' + encodeURIComponent(con.classId), 'ra-reading', 'popup,width=1100,height=750')) alert('The browser blocked the new window. Allow pop-ups for this site, then try again.');
     },
     async livetab(b) { showTab(b.dataset.tab); },
-    async liverelease() {
-      const id = $('#crel').value;
-      if (id === con.st.chapter && !confirm('Start this chapter again from the beginning?')) return;
-      await control('release', id, $('#ckeep').checked);
+    async livenext() {
+      if (!con.next || !confirm('Move the class on to ' + con.next.title + '? Any open question closes.')) return;
+      await control('release', con.next.id, keepOn());
       await openConsole(con.classId);
     },
     async audiojoin() {
@@ -344,7 +360,9 @@
   };
   const forms = {
     async livestart(form, btn) {
-      await Net.call('apiTeacherStartSession', btn.dataset.class, $('#lchap').value);
+      const keep = $('#lkeep').checked;
+      localStorage.setItem(KEEP, keep ? 'on' : 'off');
+      await Net.call('apiTeacherStartSession', btn.dataset.class, $('#lchap').value, keep);
       await openConsole(btn.dataset.class);
     },
   };

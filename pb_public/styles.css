@@ -94,7 +94,7 @@ body.projector .rtext { max-width: 38em; font-size: calc(var(--rsize) * 1.5); }
 #screen > .prefs, #sstate { margin: 0 12px 8px; }
 #sstate:empty { display: none; }
 body.full .screenbar, body.full #screen > .prefs { display: none; }
-.consolebar select#crel { width: auto; flex: 1 1 220px; }
+#cnext[hidden] { display: none; }
 .contabs { display: flex; gap: 4px; margin-top: 8px; }
 .contab { flex: 1; background: #fff; color: #1d2433; border: 1px solid var(--line); }
 .contab.on { background: #1d2433; color: #fff; }

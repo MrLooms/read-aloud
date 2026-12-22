@@ -55,7 +55,18 @@ function ownChapter(ctx, id) {
   return c;
 }
 
-function endSession(db, s) { require(`${__hooks}/away_lib.js`).endReading(db, s, nowMs()); require(`${__hooks}/pad_lib.js`).endReading(db, s); s.set('active', false); s.set('rev', s.getInt('rev') + 1); db.save(s); }
+// where the reading had got to stays on the record, so the class page can say where to carry on
+function stopClock(s) { const now = nowMs(); s.set('startWord', positionAt(s, now)); s.set('startedAt', now); s.set('paused', true); }
+const lastSession = (db, filter, params) => list(db, 'sessions', filter, params, '-startedAt')[0] || null;
+// the last reading of a class: which chapter, and whether it got to the end
+function lastRead(db, classId) {
+  const s = lastSession(db, 'class = {:c}', { c: classId });
+  if (!s) return null;
+  const span = s.getFloat('span');
+  return { book: s.getString('book'), chapter: s.getString('chapter'), finished: s.getFloat('startWord') >= span * 0.9 };
+}
+
+function endSession(db, s) { require(`${__hooks}/away_lib.js`).endReading(db, s, nowMs()); require(`${__hooks}/pad_lib.js`).endReading(db, s); stopClock(s); s.set('active', false); s.set('rev', s.getInt('rev') + 1); db.save(s); }
 
 function point(db, s, chapter, text_) {
   s.set('chapter', chapter.id);
@@ -73,7 +84,7 @@ function point(db, s, chapter, text_) {
 
 const API = {
   // Start (or restart) the live read for a class at the start of a chapter.
-  apiTeacherStartSession: (ctx, classId, chapterId) => {
+  apiTeacherStartSession: (ctx, classId, chapterId, keep) => {
     const cls = ra.ownClass(ctx, classId);
     const chapter = ownChapter(ctx, chapterId);
     const body = chapterText(ctx.db, chapter.id);
@@ -85,7 +96,10 @@ const API = {
     s.set('active', true);
     s.set('wpm', DEFAULT_WPM);
     s.set('rev', 1);
-    s.set('visible', '[]');
+    // chapters the class has already had stay open to students, if the teacher asks for that
+    const before = keep === true ? lastSession(ctx.db, 'class = {:c} && book = {:b}', { c: cls.id, b: chapter.getString('book') }) : null;
+    const earlier = before ? visibleIds(before).concat(before.getString('chapter')) : [];
+    s.set('visible', JSON.stringify(earlier.filter((id, i) => id !== chapter.id && earlier.indexOf(id) === i).slice(-60)));
     s.set('rate', 100);
     point(ctx.db, s, chapter, body);
     ctx.db.save(s);
@@ -96,7 +110,7 @@ const API = {
   apiTeacherSession: (ctx, classId, have) => {
     const cls = ra.ownClass(ctx, classId);
     const s = activeFor(ctx.db, cls.id);
-    if (!s) return { active: false };
+    if (!s) return { active: false, last: lastRead(ctx.db, cls.id) };
     // the reading screen asks often: it says what it already holds, and only the clock is sent while that has not changed
     const key = s.getString('chapter') + (s.getBool('audio') ? '|a' : '|');
     if (text(have) === key) return { active: true, same: true, session: state(s, nowMs()) };

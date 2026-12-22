@@ -114,6 +114,32 @@ try {
   await call(t1, 'apiTeacherDeleteClass', c2.id, 'Period 2');
   const left = (await srv.admin('/api/collections/sessions/records?filter=' + encodeURIComponent('active = true') + '&perPage=1')).totalItems;
   check('deleting a class deletes its session', left === 0, left);
+
+  // --- where the class is, between readings
+  const c3 = (await call(t1, 'apiTeacherAddClass', 'Period 3')).data.result;
+  const view3 = async () => (await call(t1, 'apiTeacherSession', c3.id)).data.result;
+  check('a class that has never read has no place', (await view3()).last === null);
+  await call(t1, 'apiTeacherStartSession', c3.id, ch1.id, true);
+  await call(t1, 'apiTeacherSessionControl', c3.id, 'seek', 30);
+  await call(t1, 'apiTeacherSessionControl', c3.id, 'end');
+  let last = (await view3()).last;
+  check('stopping partway is remembered as not finished', last.chapter === ch1.id && last.finished === false, last);
+  await call(t1, 'apiTeacherStartSession', c3.id, ch1.id, true);
+  await call(t1, 'apiTeacherSessionControl', c3.id, 'seek', 119);
+  await call(t1, 'apiTeacherSessionControl', c3.id, 'end');
+  last = (await view3()).last;
+  check('reaching the end is remembered as finished', last.chapter === ch1.id && last.finished === true, last);
+  await call(t1, 'apiTeacherStartSession', c3.id, ch2.id, true);
+  let kept = (await view3()).visible;
+  check('the chapter already read stays open', kept.join() === ch1.id, kept);
+  await call(t1, 'apiTeacherStartSession', c3.id, ch3.id, true);
+  kept = (await view3()).visible;
+  check('and they add up over readings', kept.join() === [ch1.id, ch2.id].join(), kept);
+  await call(t1, 'apiTeacherStartSession', c3.id, ch1.id, true);
+  kept = (await view3()).visible;
+  check('the chapter being read is not listed twice', kept.join() === [ch2.id, ch3.id].join(), kept);
+  await call(t1, 'apiTeacherStartSession', c3.id, ch2.id, false);
+  check('without the tick earlier chapters close', (await view3()).visible.length === 0);
 } catch (e) {
   console.log('FAIL test crashed: ' + (e.stack || e));
   failed++;
