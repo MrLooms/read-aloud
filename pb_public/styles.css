@@ -103,3 +103,22 @@ body.projector .rtext { max-width: 38em; font-size: calc(var(--rsize) * 1.5); }
 .wsheet-def { font-size: 1.2rem; line-height: 1.45; margin: .4em 0 .8em; }
 .gloss { position: fixed; inset: 0; z-index: 60; background: rgba(20,25,40,.55); display: flex; align-items: flex-start; justify-content: center; padding: 4vh 12px; overflow: auto; }
 .gloss-card { background: #fff; color: #1d2433; border-radius: 12px; padding: 18px; max-width: 40rem; width: 100%; }
+
+/* checkpoints */
+.pulsebar { margin: 6px 0; gap: 6px; }
+.pulsebar button.on { background: #1d2433; color: #fff; }
+.qsheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 55; display: flex; justify-content: center; padding: 0 8px 8px; pointer-events: none; }
+.qcard { pointer-events: auto; background: #fff; color: #1d2433; border: 3px solid #2a5bd7; border-radius: 14px; box-shadow: 0 -6px 28px rgba(0,0,0,.3); padding: 14px 18px 16px; max-width: 42rem; width: 100%; max-height: 70vh; overflow: auto; }
+.qprompt { font-size: 1.25rem; line-height: 1.4; margin: .2em 0 .7em; font-weight: 600; }
+.qopts { display: grid; gap: 8px; }
+.qopt { text-align: left; background: #f3f5fb; color: #1d2433; border: 2px solid #c7cfe3; font-size: 1.1rem; }
+.qopt.right { background: #d9f2df; border-color: #2e9b4d; }
+.qopt.wrong { background: #fbe0e0; border-color: #c24545; }
+.qcard textarea { width: 100%; font-size: 1.1rem; }
+.qfeed { font-weight: 600; }
+.qlist { margin: .3em 0 .3em 1.4em; padding: 0; }
+.qlist li { position: relative; }
+.qlist li .bar { display: block; height: 6px; background: #2a5bd7; border-radius: 3px; margin: 2px 0 4px; }
+.pulseboard { gap: 14px; align-items: center; }
+.pulseemoji { font-size: 1.5rem; }
+.qanswers { max-height: 14rem; overflow: auto; }

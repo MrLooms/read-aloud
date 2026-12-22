@@ -277,6 +277,75 @@ function vocab(ctx, body, have, only, present) {
   return { suggestions: out.slice(0, only ? 60 : 120) };
 }
 
+// Draft questions for one chapter: a few multiple choice, short answer and "pause and infer" prompts. The chapter text is the teacher's own upload;
+// no student information is sent. The teacher edits and approves each question before any student sees it.
+const Q_MAX_CHARS = 60000;
+const Q_SYSTEM = [
+  'You help a teacher prepare questions for students aged about 11 to 13 who are reading a novel together in class.',
+  'You receive one chapter, with each paragraph on its own line starting with its number like [3]. Write questions that can be answered from the chapter alone.',
+  'Write 3 "mc" questions (multiple choice, 3 or 4 short choices, exactly one right, "answer" is the zero-based number of the right choice, wrong choices believable but clearly wrong to a careful reader), 2 "short" questions (answered in a sentence or two, no options), and 2 "infer" questions (the reader must work something out that the text only hints at, no options). Use fewer if the chapter is short.',
+  'For each "infer" question set "afterParagraph" to the number of the paragraph after which the class should stop and discuss, a place where the hint has just been given and the answer is not yet stated. For "mc" and "short" set it to 0. Spread infer questions through the chapter.',
+  'Plain simple wording a child of 11 can read. Do not quote long passages. Do not ask about page numbers or the author. For "short" and "infer" leave "options" empty and "answer" 0.',
+].join(' ');
+const Q_SCHEMA = {
+  type: 'object',
+  properties: { questions: { type: 'array', items: { type: 'object', properties: {
+    kind: { type: 'string', enum: ['mc', 'short', 'infer'] }, prompt: { type: 'string' }, options: { type: 'array', items: { type: 'string' } },
+    answer: { type: 'integer' }, afterParagraph: { type: 'integer' } },
+    required: ['kind', 'prompt', 'options', 'answer', 'afterParagraph'], additionalProperties: false } } },
+  required: ['questions'],
+  additionalProperties: false,
+};
+
+function questions(ctx, paragraphs) {
+  if (ctx.auth.collection().name !== 'teachers') throw problem('Teachers only.', 403);
+  const cfg = config();
+  if (!cfg) throw problem('AI is not set up on this server.', 503);
+  let body = paragraphs.map((p, i) => '[' + (i + 1) + '] ' + p).join('\n');
+  if (body.length > Q_MAX_CHARS) body = body.slice(0, Q_MAX_CHARS);
+  const chars = body.length;
+  const day = 'ai:' + ctx.auth.id + ':' + new Date().toISOString().slice(0, 10);
+  const used = Number($app.store().get(day) || 0);
+  if (used + chars > DAILY_CHARS) throw problem('The AI limit for today has been reached. Try again tomorrow.', 429);
+  let res;
+  try {
+    res = $http.send({
+      url: cfg.url + '/v1/messages', method: 'POST', timeout: 150,
+      headers: { 'x-api-key': cfg.key, 'anthropic-version': '2026-10-21', 'content-type': 'application/json' },
+      body: JSON.stringify({ model: cfg.model, max_tokens: 6000, thinking: { type: 'disabled' }, system: Q_SYSTEM, messages: [{ role: 'user', content: body }], output_config: { format: { type: 'json_schema', schema: Q_SCHEMA } } }),
+    });
+  } catch (err) {
+    throw problem('The AI service could not be reached. Check the server\'s internet connection and try again.', 503);
+  }
+  if (res.statusCode === 401 || res.statusCode === 403) throw problem('The AI key was not accepted. Ask whoever runs the server to check ai-key.txt.', 503);
+  if (res.statusCode === 429 || res.statusCode === 529) throw problem('The AI service is busy. Please wait a minute and try again.', 503);
+  if (res.statusCode !== 200) { $app.logger().error('ai questions failed', 'status', res.statusCode); throw problem('The AI service gave an error. Please try again.', 502); }
+  $app.store().set(day, used + chars);
+  const reply = res.json;
+  if (!reply || reply.stop_reason !== 'end_turn' || !Array.isArray(reply.content)) return { suggestions: [] };
+  const block = reply.content.filter(c => c && c.type === 'text')[0];
+  let parsed;
+  try { parsed = JSON.parse(block.text); } catch (err) { return { suggestions: [] }; }
+  if (!parsed || !Array.isArray(parsed.questions)) return { suggestions: [] };
+  // keep only questions that are well formed
+  const out = [];
+  parsed.questions.forEach(q => {
+    if (!q || ['mc', 'short', 'infer'].indexOf(q.kind) < 0) return;
+    const prompt = String(q.prompt || '').replace(/\s+/g, ' ').trim();
+    if (!prompt || prompt.length > 600) return;
+    let options = [], answer = 0;
+    if (q.kind === 'mc') {
+      options = (Array.isArray(q.options) ? q.options : []).map(o => String(o || '').replace(/\s+/g, ' ').trim().slice(0, 200)).filter(Boolean);
+      answer = Number(q.answer);
+      if (options.length < 2 || options.length > 5 || !(answer >= 0 && answer < options.length)) return;
+    }
+    let afterPara = q.kind === 'infer' ? Math.round(Number(q.afterParagraph) || 0) : 0;
+    if (afterPara < 0 || afterPara > paragraphs.length) afterPara = 0;
+    out.push({ kind: q.kind, prompt: prompt, options: options, answer: answer, afterPara: afterPara });
+  });
+  return { suggestions: out.slice(0, 10) };
+}
+
 // Reading scanned pages by sight (see ocr/vision-lib.mjs): the teacher picks a cheaper or a more accurate model.
 const VISION_MODELS = { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-5' };
 function visionConfig(choice) {
@@ -285,4 +354,4 @@ function visionConfig(choice) {
   return { key: cfg.key, url: cfg.url, model: VISION_MODELS[choice] || VISION_MODELS.haiku };
 }
 
-module.exports = { ready: ready, tidy: tidy, chapters: chapters, vocab: vocab, visionConfig: visionConfig };
+module.exports = { ready: ready, tidy: tidy, chapters: chapters, vocab: vocab, questions: questions, visionConfig: visionConfig };

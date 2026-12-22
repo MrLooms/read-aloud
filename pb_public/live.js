@@ -66,10 +66,12 @@
         '<label class="check"><input type="checkbox" id="ckeep" checked> Keep earlier chapters open to students</label>' +
         '<button data-act="liverelease">Release this chapter</button>' +
         '<button class="danger" data-act="liveend" data-id="' + classId + '" data-console="1">End the reading</button>' +
-      '</div><div id="cmsg"></div></div>' + (window.Words ? Words.heatCard(classId, data.bookId, data.session.chapter) : '') + Reader.prefsHtml() + '<div id="rbox"></div></div>', false);
+      '</div><div id="cmsg"></div></div>' + (window.Checks ? Checks.consoleHtml() : '') + (window.Words ? Words.heatCard(classId, data.bookId, data.session.chapter) : '') + Reader.prefsHtml() + '<div id="rbox"></div></div>', false);
     document.querySelector('.page').classList.add('wide');
-    Reader.mount($('#rbox'), { text: data.text, copyable: true, clock: Reader.clockFor(() => con && con.st, () => con ? con.offset : 0, () => con && con.audioInfo && con.audioInfo.times), onPick: word => control('seek', word) });
+    con.clock = Reader.clockFor(() => con && con.st, () => con ? con.offset : 0, () => con && con.audioInfo && con.audioInfo.times);
+    Reader.mount($('#rbox'), { text: data.text, copyable: true, clock: con.clock, onPick: word => control('seek', word) });
     paintControls();
+    if (window.Checks) Checks.mountConsole(classId, data.bookId, data.session.chapter);
   }
 
   function paintControls() {
@@ -150,7 +152,7 @@
       '<h1>' + esc(title) + '</h1><p class="muted">' + esc(bookTitle) + ' &middot; Tap a word to see what it means.</p>' +
       '<div class="row space livebar"><span id="livestate" class="livestate" aria-live="polite"></span><span id="aud"></span><span id="liveconn"></span><button class="secondary small" data-act="wordsopen">My words</button>' +
         (isKept ? '<button data-act="livenow">Back to the live reading</button>' : '<span id="keptslot"></span>') + '</div>' +
-      Reader.prefsHtml() + '<div id="rbox"></div>');
+      (isKept || !window.Checks ? '' : Checks.pulseBar()) + Reader.prefsHtml() + '<div id="rbox"></div>');
     document.querySelector('.page').classList.add('wide');
     Reader.mount($('#rbox'), { text: text, onWord: window.Words ? Words.tap : null, clock: isKept ? null : Reader.clockFor(() => st, () => offset, () => audioInfo && audioInfo.times) });
     if (engine) engine.setMuted(isKept || soundMuted);
@@ -200,9 +202,11 @@
       failures = 0;
       const conn = $('#liveconn'); if (conn) conn.textContent = '';
       if (!r.active) {
+        if (window.Checks) Checks.closeSheet();
         if (mode !== 'home') { mode = 'home'; have = ''; haveAudio = ''; audioInfo = null; st = null; stopSound(); Reader.unmount(); on = false; return RA.home(); }
       } else {
         st = r.session; offset = st.now - (t0 + t1) / 2; kept = r.visible || [];
+        if (window.Checks) { if (r.text !== undefined) Checks.resetPulse(); Checks.show(r.question || null); }
         if (r.text !== undefined) { audioInfo = null; haveAudio = ''; }
         if (r.audioInfo !== undefined) { audioInfo = r.audioInfo; haveAudio = st.chapter; if (engine) engine.setInfo(audioInfo); }
         if (r.text !== undefined) { have = st.chapter; liveTitle = r.title; liveBook = r.bookTitle; liveText = r.text; if (mode !== 'kept') { mode = 'read'; readerPage(liveTitle, liveBook, liveText, false); } }
@@ -256,5 +260,5 @@
     },
   };
 
-  window.Live = { acts: acts, forms: forms, cardHtml: cardHtml, watch: watch };
+  window.Live = { acts: acts, forms: forms, cardHtml: cardHtml, watch: watch, console: () => con, control: control };
 })();

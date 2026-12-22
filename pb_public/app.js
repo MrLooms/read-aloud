@@ -5,7 +5,7 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const $ = (sel, root) => (root || app).querySelector(sel);
   const val = sel => ($(sel) ? $(sel).value : '');
-  const page = (html, narrow) => { if (window.Words) Words.close(); app.innerHTML = '<div class="page' + (narrow ? ' narrow' : '') + '">' + html + '</div>'; };
+  const page = (html, narrow) => { if (window.Words) Words.close(); if (window.Checks) { Checks.closeSheet(); Checks.stopConsole(); } app.innerHTML = '<div class="page' + (narrow ? ' narrow' : '') + '">' + html + '</div>'; };
   const err = msg => '<div class="error" role="alert">' + esc(msg) + '</div>';
   const showError = (e, where) => { const box = $(where || '#msg'); if (box) box.innerHTML = err(e.message || 'Something went wrong.'); };
   const busy = async (btn, fn) => {
@@ -109,7 +109,7 @@
         '<div class="row"><button data-act="print">Print login cards</button></div>' +
         '<table><thead><tr><th>Name</th><th>Username</th><th>One-time password</th></tr></thead><tbody>' +
         logins.map(l => '<tr><td>' + esc(l.name) + '</td><td><code>' + esc(l.username) + '</code></td><td><code>' + esc(l.password) + '</code></td></tr>').join('') + '</tbody></table></div>' : '') +
-      liveCard +
+      liveCard + '<div id="resultslot"></div>' +
       '<h2>Students (' + r.students.length + ')</h2>' +
       (r.students.length ? '<div class="card"><table><thead><tr><th>Name</th><th>Username</th><th>Status</th><th></th></tr></thead><tbody>' +
         r.students.map(s => '<tr><td>' + esc(s.name) + '</td><td><code>' + esc(s.username) + '</code></td><td>' + (s.waiting ? '<span class="muted">has not signed in yet</span>' : '<span class="good">ready</span>') + '</td>' +
@@ -126,6 +126,7 @@
       '<div class="card"><h2>Delete this class</h2><p class="muted">Deletes the class and every student in it. This cannot be undone.</p>' +
       '<form id="delclass"><label for="cn">Type the class name to confirm</label><input id="cn" type="text" autocomplete="off"><div id="msg3"></div>' +
       '<p><button class="danger" type="submit" data-class="' + r.cls.id + '">Delete class</button></p></form></div>' + loginCards);
+    if (window.Checks) Checks.mountResults(id);
   }
 
   async function viewAccounts(message) {
@@ -157,6 +158,7 @@
       if (window.Live && Live.acts[act]) { await Live.acts[act](b); return; }
       if (window.Audiobook && Audiobook.acts[act]) { await Audiobook.acts[act](b); return; }
       if (window.Words && Words.acts[act]) { await Words.acts[act](b); return; }
+      if (window.Checks && Checks.acts[act]) { await Checks.acts[act](b); return; }
       if (act === 'who') { state.who = b.dataset.who; return viewLogin(); }
       if (act === 'signup') { state.signup = true; return viewSignup(); }
       if (act === 'back') { state.signup = false; return viewLogin(); }
@@ -197,6 +199,7 @@
         if (window.Live && Live.forms[f]) return Live.forms[f](ev.target, btn);
         if (window.Audiobook && Audiobook.forms[f]) return Audiobook.forms[f](ev.target, btn);
         if (window.Words && Words.forms[f]) return Words.forms[f](ev.target, btn);
+        if (window.Checks && Checks.forms[f]) return Checks.forms[f](ev.target, btn);
         if (f === 'login') {
           await Net.signIn(state.who, val('#user'), val('#pw'));
           return home();
