@@ -225,7 +225,7 @@ Build order:
 1. New layout; questions do not pause; Later. **BUILT** (the Discuss and Sketch tabs appear with their pieces; sent questions stay open until the teacher closes them or releases another chapter).
 2. Discuss: Send box, teacher inbox, show for discussion. **BUILT** (`pb_hooks/discuss_lib.js`, `pb_public/discuss.js`; 500 letters, 40 per student per reading; the class page lists what was sent; the projector view now hides all teacher cards).
 3. Reactions: cooldown, markers in the text, teacher tally and overlay (replaces the pulse check). **BUILT** (`pb_hooks/react_lib.js`, `pb_public/react.js`; love it, funny, surprised, sad, I wonder, confused; marks and tally cover the chapter being read).
-4. Sketch pad and teacher gallery.
+4. Sketch pad and teacher gallery. **BUILT** (`pb_hooks/sketch_lib.js`, `pb_public/sketch.js`; 20 new sketches per student per reading; a sketch changed by its student comes off the screen until shown again; kept 60 days from last sent).
 5. Away tracking.
 6. Tablet as sketch pad.
 

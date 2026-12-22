@@ -5,7 +5,7 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const $ = (sel, root) => (root || app).querySelector(sel);
   const val = sel => ($(sel) ? $(sel).value : '');
-  const page = (html, narrow) => { if (window.Words) Words.close(); if (window.Checks) { Checks.stopConsole(); } if (window.Discuss) Discuss.stopConsole(); if (window.Reactions) Reactions.stopConsole(); app.innerHTML = '<div class="page' + (narrow ? ' narrow' : '') + '">' + html + '</div>'; };
+  const page = (html, narrow) => { if (window.Words) Words.close(); if (window.Checks) { Checks.stopConsole(); } if (window.Discuss) Discuss.stopConsole(); if (window.Reactions) Reactions.stopConsole(); if (window.Sketch) Sketch.stopConsole(); app.innerHTML = '<div class="page' + (narrow ? ' narrow' : '') + '">' + html + '</div>'; };
   const err = msg => '<div class="error" role="alert">' + esc(msg) + '</div>';
   const showError = (e, where) => { const box = $(where || '#msg'); if (box) box.innerHTML = err(e.message || 'Something went wrong.'); };
   const busy = async (btn, fn) => {
@@ -20,6 +20,8 @@
   /* ---------- sign in ---------- */
 
   function viewLogin(message, good) {
+    // nothing of the last person's is left for the next one on a shared computer
+    if (window.Sketch) Sketch.reset(); if (window.Discuss) Discuss.forget(); if (window.Reactions) Reactions.forget(); if (window.Checks) Checks.forgetQuestions();
     if (state.signup) return viewSignup();
     const teacher = state.who === 'teacher';
     page('<h1>Read-Aloud</h1><p class="muted">Sign in to follow along with the class novel.</p>' +
@@ -109,7 +111,7 @@
         '<div class="row"><button data-act="print">Print login cards</button></div>' +
         '<table><thead><tr><th>Name</th><th>Username</th><th>One-time password</th></tr></thead><tbody>' +
         logins.map(l => '<tr><td>' + esc(l.name) + '</td><td><code>' + esc(l.username) + '</code></td><td><code>' + esc(l.password) + '</code></td></tr>').join('') + '</tbody></table></div>' : '') +
-      liveCard + '<div id="resultslot"></div><div id="commentslot"></div>' +
+      liveCard + '<div id="resultslot"></div><div id="commentslot"></div><div id="sketchslot"></div>' +
       '<h2>Students (' + r.students.length + ')</h2>' +
       (r.students.length ? '<div class="card"><table><thead><tr><th>Name</th><th>Username</th><th>Status</th><th></th></tr></thead><tbody>' +
         r.students.map(s => '<tr><td>' + esc(s.name) + '</td><td><code>' + esc(s.username) + '</code></td><td>' + (s.waiting ? '<span class="muted">has not signed in yet</span>' : '<span class="good">ready</span>') + '</td>' +
@@ -128,6 +130,7 @@
       '<p><button class="danger" type="submit" data-class="' + r.cls.id + '">Delete class</button></p></form></div>' + loginCards);
     if (window.Checks) Checks.mountResults(id);
     Discuss.mountList(id);
+    Sketch.mountList(id);
   }
 
   async function viewAccounts(message) {
@@ -161,6 +164,7 @@
       if (window.Words && Words.acts[act]) { await Words.acts[act](b); return; }
       if (window.Discuss && Discuss.acts[act]) { await Discuss.acts[act](b); return; }
       if (window.Reactions && Reactions.acts[act]) { await Reactions.acts[act](b); return; }
+      if (window.Sketch && Sketch.acts[act]) { await Sketch.acts[act](b); return; }
       if (window.Checks && Checks.acts[act]) { await Checks.acts[act](b); return; }
       if (act === 'who') { state.who = b.dataset.who; return viewLogin(); }
       if (act === 'signup') { state.signup = true; return viewSignup(); }

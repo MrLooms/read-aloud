@@ -561,9 +561,11 @@ const DISCUSS_NAMES = ['apiStudentComment', 'apiTeacherComments', 'apiTeacherCom
 DISCUSS_NAMES.forEach(name => { API[name] = function () { return require(`${__hooks}/discuss_lib.js`).API[name].apply(null, arguments); }; });
 const REACT_NAMES = ['apiStudentReact', 'apiTeacherReactions'];
 REACT_NAMES.forEach(name => { API[name] = function () { return require(`${__hooks}/react_lib.js`).API[name].apply(null, arguments); }; });
+const SKETCH_NAMES = ['apiStudentSketchSave', 'apiStudentSketch', 'apiTeacherSketches', 'apiTeacherSketch', 'apiTeacherSketchShow', 'apiTeacherSketchDelete'];
+SKETCH_NAMES.forEach(name => { API[name] = function () { return require(`${__hooks}/sketch_lib.js`).API[name].apply(null, arguments); }; });
 WORD_NAMES.forEach(name => { API[name] = function () { return require(`${__hooks}/words_lib.js`).API[name].apply(null, arguments); }; });
 LIVE_NAMES.forEach(name => { API[name] = function () { return require(`${__hooks}/live_lib.js`).API[name].apply(null, arguments); }; });
-const READ_ONLY = ['apiTeacherReactions', 'apiTeacherComments', 'apiTeacherSummaries', 'apiTeacherAiSummary', 'apiTeacherAiMark', 'apiTeacherQuestions', 'apiTeacherAiQuestions', 'apiTeacherLive', 'apiTeacherQuestionResults', 'apiTeacherVocab', 'apiTeacherAiVocab', 'apiTeacherLookups', 'apiStudentGlossary', 'apiTeacherAudioHeard', 'apiTeacherAudioMaps', 'apiTeacherChapterList', 'apiTeacherSession', 'apiStudentSession', 'apiStudentChapter', 'apiMe', 'apiTeacherDash', 'apiTeacherRoster', 'apiOwnerAccounts', 'apiTeacherBooks', 'apiTeacherBook', 'apiTeacherOcrStatus', 'apiTeacherAiReady', 'apiTeacherAiTidy', 'apiTeacherAiChapters'];
+const READ_ONLY = ['apiStudentSketch', 'apiTeacherSketches', 'apiTeacherSketch', 'apiTeacherReactions', 'apiTeacherComments', 'apiTeacherSummaries', 'apiTeacherAiSummary', 'apiTeacherAiMark', 'apiTeacherQuestions', 'apiTeacherAiQuestions', 'apiTeacherLive', 'apiTeacherQuestionResults', 'apiTeacherVocab', 'apiTeacherAiVocab', 'apiTeacherLookups', 'apiStudentGlossary', 'apiTeacherAudioHeard', 'apiTeacherAudioMaps', 'apiTeacherChapterList', 'apiTeacherSession', 'apiStudentSession', 'apiStudentChapter', 'apiMe', 'apiTeacherDash', 'apiTeacherRoster', 'apiOwnerAccounts', 'apiTeacherBooks', 'apiTeacherBook', 'apiTeacherOcrStatus', 'apiTeacherAiReady', 'apiTeacherAiTidy', 'apiTeacherAiChapters'];
 
 function reply(e, name, err) {
   if (err && err.userStatus) return e.json(err.userStatus, { message: err.message });
