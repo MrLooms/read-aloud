@@ -16,7 +16,7 @@ const API = {
     const now = Date.now();
     const students = list(db, 'students', 'class = {:c}', { c: cls.id }, 'name').map(s => ({
       id: s.id, name: s.getString('name'), username: s.getString('username'),
-      answers: [], comments: [], reactions: {}, words: [], away: [], sketches: 0,
+      answers: [], comments: [], tracked: [], reactions: {}, words: [], away: [], sketches: 0,
     }));
     const byId = {};
     students.forEach(s => { byId[s.id] = s; });
@@ -52,6 +52,7 @@ const API = {
       });
     });
     each('comments', 'ts', r => r.getFloat('ts'), (s, r, ts) => s.comments.push({ ts: ts, body: r.getString('body'), quote: r.getString('quote') }));
+    each('tracker', 'ts', r => r.getFloat('ts'), (s, r, ts) => s.tracked.push({ ts: ts, kind: r.getString('kind'), name: r.getString('name'), note: r.getString('note'), chapter: r.getString('chapter') }));
     each('reactions', 'ts', r => r.getFloat('ts'), (s, r) => { const k = r.getString('kind'); s.reactions[k] = (s.reactions[k] || 0) + 1; });
     each('lookups', 'created', stamp, (s, r) => { const w = r.getString('word'); if (s.words.indexOf(w) < 0) s.words.push(w); });
     each('sketches', 'ts', r => r.getFloat('ts'), s => { s.sketches++; });

@@ -125,6 +125,10 @@ On the computer a student opens **Sketch** and presses **Use a tablet**. On the 
 
 During a reading the app notes when a student leaves the page (another tab or window, the screen closed, or the tab shut) and when they are back. Absences under 3 seconds are ignored, and students see a line saying you can tell. The **Time away** card in the reading console shows how many times and how long, and who is away now; the class page keeps past readings for 60 days. It cannot see where they went, and it also counts innocent things such as clicking the Chromebook's address bar or clock for more than 3 seconds. Time after a student signs out is not counted.
 
+## Characters and places
+
+During a reading students have a **Tracker** tab beside the text: choose Character or Place, type a name, write what they noticed, **Add**. Each note remembers the chapter and the words being read. Notes stay with the book from one class to the next, and only that student and you see them. On the class page, **Characters and places students noted** gathers everyone's notes by name, with who wrote each; you can delete any. They are counted in the class report too.
+
 ## Class report
 
 On a class page, **Class report**: one line for each student over the last 7 days, 30 days, or everything kept. Press a name for that student's answers, comments, reactions and words looked up. **Spreadsheet: totals** and **Spreadsheet: every answer and comment** download CSV files (they open in Excel or Google Sheets); **Print or save as PDF** prints the page you are on. **Nothing sent** means no answers, comments, reactions or sketches in that time; the app does not record attendance, so check whether they were there. Time away and sketches are only kept for 60 days. The downloaded files hold student names and writing: keep them as you would marks.

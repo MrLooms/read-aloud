@@ -15,8 +15,8 @@
   function panelHtml() {
     const button = (id, label) => '<button type="button" class="sidetab' + (tab === id ? ' on' : '') + '" data-act="sidetab" data-tab="' + id + '" aria-pressed="' + (tab === id) + '">' + label + '</button>';
     return '<aside id="qpanel" class="sidepanel" aria-label="Questions and discussion">' + Discuss.shownHtml() + Sketch.shownHtml() +
-      '<div class="sidetabs">' + button('q', 'Questions <span id="qbadge" class="badge" hidden></span>') + button('d', 'Discuss') + button('k', 'Sketch') + '</div>' +
-      '<div id="qlist" class="qstack" aria-live="polite"' + (tab === 'q' ? '' : ' hidden') + '></div><div id="dview"' + (tab === 'd' ? '' : ' hidden') + '>' + Discuss.paneHtml() + '</div><div id="kview"' + (tab === 'k' ? '' : ' hidden') + '>' + Sketch.paneHtml() + '</div></aside>';
+      '<div class="sidetabs">' + button('q', 'Questions <span id="qbadge" class="badge" hidden></span>') + button('d', 'Discuss') + button('k', 'Sketch') + button('t', 'Tracker') + '</div>' +
+      '<div id="qlist" class="qstack" aria-live="polite"' + (tab === 'q' ? '' : ' hidden') + '></div><div id="dview"' + (tab === 'd' ? '' : ' hidden') + '>' + Discuss.paneHtml() + '</div><div id="kview"' + (tab === 'k' ? '' : ' hidden') + '>' + Sketch.paneHtml() + '</div><div id="tview"' + (tab === 't' ? '' : ' hidden') + '>' + Tracker.paneHtml() + '</div></aside>';
   }
 
   function cardBody(q) {
@@ -317,7 +317,7 @@
     async sidetab(b) {
       tab = b.dataset.tab;
       document.querySelectorAll('.sidetab').forEach(x => { const on = x.dataset.tab === tab; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
-      $('#qlist').hidden = tab !== 'q'; $('#dview').hidden = tab !== 'd'; $('#kview').hidden = tab !== 'k';
+      $('#qlist').hidden = tab !== 'q'; $('#dview').hidden = tab !== 'd'; $('#kview').hidden = tab !== 'k'; $('#tview').hidden = tab !== 't';
     },
     async qsuggest() {
       ed.suggestChapter = $('#qsugchap').value; ed.working = 'Asking the AI…'; paintEditor();

@@ -565,13 +565,15 @@ const SKETCH_NAMES = ['apiStudentSketchSave', 'apiStudentSketch', 'apiTeacherSke
 SKETCH_NAMES.forEach(name => { API[name] = function () { return require(`${__hooks}/sketch_lib.js`).API[name].apply(null, arguments); }; });
 const AWAY_NAMES = ['apiStudentAway', 'apiTeacherAway', 'apiTeacherAwayHistory'];
 AWAY_NAMES.forEach(name => { API[name] = function () { return require(`${__hooks}/away_lib.js`).API[name].apply(null, arguments); }; });
+const TRACKER_NAMES = ['apiStudentTracker', 'apiStudentTrackerAdd', 'apiStudentTrackerDelete', 'apiTeacherTracker', 'apiTeacherTrackerDelete'];
+TRACKER_NAMES.forEach(name => { API[name] = function () { return require(`${__hooks}/tracker_lib.js`).API[name].apply(null, arguments); }; });
 const REPORT_NAMES = ['apiTeacherReport'];
 REPORT_NAMES.forEach(name => { API[name] = function () { return require(`${__hooks}/report_lib.js`).API[name].apply(null, arguments); }; });
 const PAD_NAMES = ['apiStudentPadCode', 'apiStudentPadStop'];
 PAD_NAMES.forEach(name => { API[name] = function () { return require(`${__hooks}/pad_lib.js`).API[name].apply(null, arguments); }; });
 WORD_NAMES.forEach(name => { API[name] = function () { return require(`${__hooks}/words_lib.js`).API[name].apply(null, arguments); }; });
 LIVE_NAMES.forEach(name => { API[name] = function () { return require(`${__hooks}/live_lib.js`).API[name].apply(null, arguments); }; });
-const READ_ONLY = ['apiTeacherReport', 'apiTeacherAway', 'apiTeacherAwayHistory', 'apiStudentSketch', 'apiTeacherSketches', 'apiTeacherSketch', 'apiTeacherReactions', 'apiTeacherComments', 'apiTeacherSummaries', 'apiTeacherAiSummary', 'apiTeacherAiMark', 'apiTeacherQuestions', 'apiTeacherAiQuestions', 'apiTeacherLive', 'apiTeacherQuestionResults', 'apiTeacherVocab', 'apiTeacherAiVocab', 'apiTeacherLookups', 'apiStudentGlossary', 'apiTeacherAudioHeard', 'apiTeacherAudioMaps', 'apiTeacherChapterList', 'apiTeacherSession', 'apiStudentSession', 'apiStudentChapter', 'apiMe', 'apiTeacherDash', 'apiTeacherRoster', 'apiOwnerAccounts', 'apiTeacherBooks', 'apiTeacherBook', 'apiTeacherOcrStatus', 'apiTeacherAiReady', 'apiTeacherAiTidy', 'apiTeacherAiChapters'];
+const READ_ONLY = ['apiStudentTracker', 'apiTeacherTracker', 'apiTeacherReport', 'apiTeacherAway', 'apiTeacherAwayHistory', 'apiStudentSketch', 'apiTeacherSketches', 'apiTeacherSketch', 'apiTeacherReactions', 'apiTeacherComments', 'apiTeacherSummaries', 'apiTeacherAiSummary', 'apiTeacherAiMark', 'apiTeacherQuestions', 'apiTeacherAiQuestions', 'apiTeacherLive', 'apiTeacherQuestionResults', 'apiTeacherVocab', 'apiTeacherAiVocab', 'apiTeacherLookups', 'apiStudentGlossary', 'apiTeacherAudioHeard', 'apiTeacherAudioMaps', 'apiTeacherChapterList', 'apiTeacherSession', 'apiStudentSession', 'apiStudentChapter', 'apiMe', 'apiTeacherDash', 'apiTeacherRoster', 'apiOwnerAccounts', 'apiTeacherBooks', 'apiTeacherBook', 'apiTeacherOcrStatus', 'apiTeacherAiReady', 'apiTeacherAiTidy', 'apiTeacherAiChapters'];
 
 function reply(e, name, err) {
   if (err && err.userStatus) return e.json(err.userStatus, { message: err.message });

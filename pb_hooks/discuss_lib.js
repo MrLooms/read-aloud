@@ -77,4 +77,4 @@ const API = {
   },
 };
 
-module.exports = { API: API, forStudent: forStudent };
+module.exports = { quoteAt: quoteAt, API: API, forStudent: forStudent };

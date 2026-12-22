@@ -157,7 +157,7 @@ Sidecar setup, Kokoro TTS per passage with timestamps, audio-driven highlight, i
 Canvas, camera capture, crop, storage and teacher gallery. **BUILT (Dec 2026):** the canvas and gallery (section 13), and **📷 Photo** on the sketch pad and tablet pad: camera, drag a box to crop, the picture lands on the pad to draw over and send ("No faces" warning; sent as JPEG; deleted with other sketches after 60 days). `pb_public/camera.js`.
 
 **Phase 8: Trackers**
-Character and setting tracker with passage anchors.
+Character and setting tracker with passage anchors. **BUILT (Dec 2026):** a **Tracker** tab beside the text (character or place, name, note; kept with the chapter and the words being read; stays with the book; private to the student and their teacher), a gathered-by-name list on the class page, and in the class report. `pb_hooks/tracker_lib.js`, `pb_public/tracker.js`, `dev/test-tracker.mjs`.
 
 **Phase 9: Dashboard and export**
 Per-class and per-student views, CSV/PDF export (no Google export). **BUILT (Dec 2026):** **Class report** on the class page: one row per student (answers, multiple choice right, written marks, comments, reactions, sketches, words looked up, time away), a page for each student, two spreadsheet files (totals; every answer and comment) made in the teacher's browser, and Print or save as PDF. `pb_hooks/report_lib.js`, `pb_public/report.js`, `dev/test-report.mjs`. Attendance is not recorded, so "nothing sent" does not mean absent.

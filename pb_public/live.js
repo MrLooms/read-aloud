@@ -248,6 +248,7 @@
     if (window.Checks) Checks.show(st && st.questions);
     Discuss.show(st && st.discuss);
     Sketch.mount(); Sketch.show(st && st.sketch);
+    Tracker.mount();
     Reader.mount($('#rbox'), { text: text, tappable: tappable || [], onWord: window.Words ? Words.tap : null, clock: isKept ? null : Reader.clockFor(() => st, () => offset, () => audioInfo && audioInfo.times) });
     if (!isKept) Reactions.show(st && st.react);
     if (engine) engine.setMuted(isKept || soundMuted);
@@ -299,6 +300,7 @@
       if (!r.active) {
         if (window.Checks) Checks.forgetQuestions();
         Discuss.forget();
+        Tracker.forget();
         Away.stop();
         Reactions.forget();
         if (mode !== 'home') { mode = 'home'; have = ''; haveAudio = ''; audioInfo = null; st = null; stopSound(); Reader.unmount(); on = false; return RA.home(); }

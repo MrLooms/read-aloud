@@ -20,9 +20,9 @@
       full: written.filter(a => a.mark === 'full').length, partial: written.filter(a => a.mark === 'partial').length,
       none: written.filter(a => a.mark === 'none').length, unmarked: written.filter(a => !a.mark).length,
       comments: s.comments.length, reactions: sum(Object.keys(s.reactions), k => s.reactions[k]),
-      sketches: s.sketches, words: s.words.length, awayTimes: s.away.length, awaySeconds: sum(s.away, a => a.seconds),
+      tracked: s.tracked.length, sketches: s.sketches, words: s.words.length, awayTimes: s.away.length, awaySeconds: sum(s.away, a => a.seconds),
     };
-    t.quiet = !t.answers && !t.comments && !t.reactions && !t.sketches;
+    t.quiet = !t.answers && !t.comments && !t.reactions && !t.sketches && !t.tracked;
     return t;
   }
   const span = s => s < 60 ? s + ' s' : Math.floor(s / 60) + ' min ' + (s % 60) + ' s';
@@ -45,7 +45,7 @@
     const rows = data.students.map(s => {
       const t = totals(s);
       return '<tr><td><button class="link" data-act="repstudent" data-id="' + s.id + '">' + esc(s.name) + '</button>' + (t.quiet ? ' <span class="badge quiet">nothing sent</span>' : '') + '</td>' +
-        '<td>' + t.answers + '</td><td>' + (t.mc ? t.mcRight + ' / ' + t.mc : '–') + '</td><td>' + marksText(t) + '</td><td>' + t.comments + '</td><td>' + t.reactions + '</td><td>' + t.sketches + '</td><td>' + t.words + '</td>' +
+        '<td>' + t.answers + '</td><td>' + (t.mc ? t.mcRight + ' / ' + t.mc : '–') + '</td><td>' + marksText(t) + '</td><td>' + t.comments + '</td><td>' + t.reactions + '</td><td>' + t.sketches + '</td><td>' + t.tracked + '</td><td>' + t.words + '</td>' +
         '<td>' + (t.awayTimes ? t.awayTimes + ' &times;, ' + span(t.awaySeconds) : '–') + '</td></tr>';
     }).join('');
     RA.page(RA.top('', '<button class="secondary noprint" data-act="open" data-id="' + classId + '">Back to the class</button>') +
@@ -54,7 +54,7 @@
       bar('<label for="reprange" class="inline">Show</label><select id="reprange">' + RANGES.map(r => '<option value="' + r[0] + '"' + (r[0] === range ? ' selected' : '') + '>' + r[1] + '</option>').join('') + '</select>' +
         '<button data-act="repcsv">Spreadsheet: totals</button><button class="secondary" data-act="repcsvall">Spreadsheet: every answer and comment</button>' +
         '<button class="secondary" data-act="print">Print or save as PDF</button>') +
-      (data.students.length ? '<div class="card scrollx"><table><thead><tr><th>Student</th><th>Answered</th><th>Choice right</th><th>Written marks</th><th>Comments</th><th>Reactions</th><th>Sketches</th><th>Words looked up</th><th>Time away</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+      (data.students.length ? '<div class="card scrollx"><table><thead><tr><th>Student</th><th>Answered</th><th>Choice right</th><th>Written marks</th><th>Comments</th><th>Reactions</th><th>Sketches</th><th>Tracker notes</th><th>Words looked up</th><th>Time away</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
         : '<div class="card"><p>No students in this class yet.</p></div>'), false);
     $('.page').classList.add('wide', 'report');
   }
@@ -72,6 +72,7 @@
         s.answers.map(a => '<tr><td>' + esc(day(a.ts)) + '</td><td>' + esc(a.question) + ' <span class="muted">' + esc(a.chapter) + '</span></td><td>' + esc(a.answer) + '</td><td>' + (a.mc ? (a.correct ? 'Right' : 'Not right') : MARKS[a.mark] || 'Not marked') + '</td></tr>').join('') + '</tbody></table>'
         : '<p class="muted">No answers.</p>') + '</div>' +
       '<div class="card"><h2>Comments and questions (' + t.comments + ')</h2>' + (s.comments.length ? s.comments.map(c => '<p>' + esc(c.body) + '<br><span class="muted">' + esc(when(c.ts)) + (c.quote ? ' – at “' + esc(c.quote) + '”' : '') + '</span></p>').join('') : '<p class="muted">None.</p>') + '</div>' +
+      '<div class="card"><h2>Characters and places (' + t.tracked + ')</h2>' + (s.tracked.length ? s.tracked.map(x => '<p><strong>' + esc(x.name) + '</strong> <span class="muted">(' + x.kind + ', ' + esc(x.chapter) + ')</span><br>' + esc(x.note) + '</p>').join('') : '<p class="muted">None.</p>') + '</div>' +
       '<div class="card"><h2>Reactions (' + t.reactions + ')</h2>' + (faces ? '<p>' + faces + '</p>' : '<p class="muted">None.</p>') + '</div>' +
       '<div class="card"><h2>Words looked up (' + t.words + ')</h2><p>' + (s.words.length ? esc(s.words.join(', ')) : '<span class="muted">None.</span>') + '</p></div>' +
       '<div class="card"><h2>Sketches and time away</h2><p>' + t.sketches + ' sketch(es) sent. ' + (t.awayTimes ? 'Left the page ' + t.awayTimes + ' time(s), ' + span(t.awaySeconds) + ' in all.' : 'Never left the page during a reading.') + '</p></div>', false);
@@ -89,14 +90,15 @@
   }
   const csv = rows => '﻿' + rows.map(r => r.map(cell).join(',')).join('\r\n') + '\r\n';
 
-  const totalRows = d => [['Student', 'Username', 'Answered', 'Multiple choice right', 'Multiple choice answered', 'Written full', 'Written partial', 'Written not yet', 'Written unmarked', 'Comments', 'Reactions', 'Sketches', 'Words looked up', 'Times away', 'Seconds away']]
-    .concat(d.students.map(s => { const t = totals(s); return [s.name, s.username, t.answers, t.mcRight, t.mc, t.full, t.partial, t.none, t.unmarked, t.comments, t.reactions, t.sketches, t.words, t.awayTimes, t.awaySeconds]; }));
+  const totalRows = d => [['Student', 'Username', 'Answered', 'Multiple choice right', 'Multiple choice answered', 'Written full', 'Written partial', 'Written not yet', 'Written unmarked', 'Comments', 'Reactions', 'Sketches', 'Tracker notes', 'Words looked up', 'Times away', 'Seconds away']]
+    .concat(d.students.map(s => { const t = totals(s); return [s.name, s.username, t.answers, t.mcRight, t.mc, t.full, t.partial, t.none, t.unmarked, t.comments, t.reactions, t.sketches, t.tracked, t.words, t.awayTimes, t.awaySeconds]; }));
 
   function detailRows(d) {
     const rows = [['Student', 'Date', 'Kind', 'Chapter', 'Question or place in the book', 'Answer or comment', 'Result']];
     d.students.forEach(s => {
       s.answers.forEach(a => rows.push([s.name, day(a.ts), 'Answer', a.chapter, a.question, a.answer, a.mc ? (a.correct ? 'Right' : 'Not right') : MARKS[a.mark] || 'Not marked']));
       s.comments.forEach(c => rows.push([s.name, day(c.ts), 'Comment', '', c.quote, c.body, '']));
+      s.tracked.forEach(x => rows.push([s.name, day(x.ts), x.kind === 'place' ? 'Place' : 'Character', x.chapter, x.name, x.note, '']));
     });
     return rows;
   }
