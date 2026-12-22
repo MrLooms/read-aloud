@@ -227,7 +227,7 @@ Build order:
 3. Reactions: cooldown, markers in the text, teacher tally and overlay (replaces the pulse check). **BUILT** (`pb_hooks/react_lib.js`, `pb_public/react.js`; love it, funny, surprised, sad, I wonder, confused; marks and tally cover the chapter being read).
 4. Sketch pad and teacher gallery. **BUILT** (`pb_hooks/sketch_lib.js`, `pb_public/sketch.js`; 20 new sketches per student per reading; a sketch changed by its student comes off the screen until shown again; kept 60 days from last sent).
 5. Away tracking. **BUILT** (`pb_hooks/away_lib.js`, `pb_public/away.js`; timed by the server; a closed tab counts until they return or the reading ends; kept 60 days).
-6. Tablet as sketch pad. **BUILT** (`pb_hooks/pad_lib.js`, `pb_public/pad.html`, `pad.js`; typed six-character code, good once for 5 minutes, at `/pad`; no QR code yet).
+6. Tablet as sketch pad. **BUILT** (`pb_hooks/pad_lib.js`, `pb_public/pad.html`, `pad.js`; typed four-character code, good once for 5 minutes, at `/pad`; no QR code yet).
 
 Also decided:
 - Discussion picks show on the projector and students' screens, without names. Each comment is tagged with the line being read when it was sent.

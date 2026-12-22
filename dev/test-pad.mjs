@@ -32,13 +32,13 @@ try {
   await out(t1, 'apiTeacherStartSession', c1.id, ch.id);
   check('a teacher cannot ask for a code', await no(t1, 'apiStudentPadCode'));
   const first = await out(alex, 'apiStudentPadCode');
-  check('a code is six clear characters', /^[A-HJKMNP-Z2-9]{6}$/.test(first.code) && first.minutes === 5, first);
+  check('a code is four clear characters', /^[A-HJKMNP-Z2-9]{4}$/.test(first.code) && first.minutes === 5, first);
   check('nothing is linked until the tablet types it', (await linked(alex)) === false);
   const second = await out(alex, 'apiStudentPadCode');
   check('a new code replaces the old one', (await tab('join', { code: first.code })).status === 404);
-  check('a wrong code is refused', (await tab('join', { code: 'ZZZZZZ' })).status === 404 && (await tab('join', { code: '' })).status === 404);
+  check('a wrong code is refused', (await tab('join', { code: 'ZZZZ' })).status === 404 && (await tab('join', { code: '' })).status === 404);
 
-  const joined = await tab('join', { code: second.code.toLowerCase().slice(0, 3) + ' ' + second.code.slice(3) });
+  const joined = await tab('join', { code: second.code.toLowerCase().slice(0, 2) + ' ' + second.code.slice(2) });
   const token = joined.data.result && joined.data.result.token;
   check('the tablet joins, however the code is typed', joined.status === 200 && token.length >= 40 && joined.data.result.name === 'Alex W.', joined);
   check('it is told nothing about the book', !/gulls|Harbour/.test(JSON.stringify(joined.data)));
@@ -72,7 +72,7 @@ try {
   const page = await fetch(srv.base + '/pad', { redirect: 'manual' });
   check('the short address leads to the pad page', page.status === 302 && /pad\.html/.test(page.headers.get('location')), page.status);
   let last = 0;
-  for (let i = 0; i < 205 && last !== 429; i++) last = (await tab('join', { code: 'ZZZZZZ' })).status;
+  for (let i = 0; i < 65 && last !== 429; i++) last = (await tab('join', { code: 'ZZZZ' })).status;
   check('many wrong codes are slowed down', last === 429, last);
 } finally {
   srv.stop();

@@ -5,9 +5,9 @@ const ra = require(`${__hooks}/ra_lib.js`);
 const { fail, find, text } = ra;
 
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';     // none that look alike
-const CODE_LENGTH = 6;
+const CODE_LENGTH = 4;
 const CODE_MINUTES = 5;
-const WRONG_LIMIT = 200;                                // wrong codes, from everyone together, in five minutes
+const WRONG_LIMIT = 60;                                 // wrong codes, from everyone together, in five minutes: a short code needs a tight limit
 
 const activeFor = (db, classId) => find(db, 'sessions', 'class = {:c} && active = true', { c: classId });
 const padOf = (db, studentId) => find(db, 'pads', 'student = {:m}', { m: studentId });
@@ -30,7 +30,8 @@ const API = {
     const old = padOf(ctx.db, me.id);
     if (old) ctx.db.delete(old);
     const rec = new Record(ctx.db.findCollectionByNameOrId('pads'));
-    const code = $security.randomStringWithAlphabet(CODE_LENGTH, LETTERS);
+    let code;                                           // never the same as one still waiting to be typed
+    do { code = $security.randomStringWithAlphabet(CODE_LENGTH, LETTERS); } while (find(ctx.db, 'pads', 'code = {:c}', { c: code }));
     rec.set('class', me.section); rec.set('student', me.id); rec.set('session', s.id);
     rec.set('code', code); rec.set('expires', Date.now() + CODE_MINUTES * 60 * 1000); rec.set('sent', '[]');
     ctx.db.save(rec);

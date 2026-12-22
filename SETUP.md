@@ -115,7 +115,7 @@ Students have a **Sketch** tab beside the text: pen, eraser, fill, line, box, ci
 
 ### A tablet as the sketch pad
 
-On the computer a student opens **Sketch** and presses **Use a tablet**. On the tablet they go to `read.learningwithloomer.ca/pad` (bookmark it or add it to the home screen) and type the six characters. The tablet becomes a drawing pad only: no sign in, no story text. What they send from it appears under the pad on their computer and in your gallery within a few seconds; strokes are not shown live. A code works once and lasts 5 minutes. The link ends when the reading ends, when the student disconnects or signs out, or when they ask for a new code. **Time away** does not watch the tablet.
+On the computer a student opens **Sketch** and presses **Use a tablet**. On the tablet they go to `read.learningwithloomer.ca/pad` (bookmark it or add it to the home screen) and type the four characters. The tablet becomes a drawing pad only: no sign in, no story text. What they send from it appears under the pad on their computer and in your gallery within a few seconds; strokes are not shown live. A code works once and lasts 5 minutes. The link ends when the reading ends, when the student disconnects or signs out, or when they ask for a new code. **Time away** does not watch the tablet.
 
 ## Time away
 
