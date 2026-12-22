@@ -8,6 +8,28 @@
   const naturalSort = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
   const clock = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 
+  // A recording made in the app says in its name which chapter it reads, and is matched to that chapter alone.
+  const OWN = /\[([a-z0-9]{15})\]\.wav$/;
+  const ownName = c => 'My reading - ' + c.title.replace(/[\\/:*?"<>|\[\]]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) + ' [' + c.id + '].wav';
+
+  // chapters: [{ id, title, text }]; recordings: [{ id, ord, name, duration, words }]; mapBook: Align.mapBook.
+  // Audiobook files are matched against the whole book; the teacher's own recording of a chapter (the newest) then wins for it.
+  function combine(chapters, recordings, mapBook) {
+    const others = recordings.filter(r => !OWN.test(r.name));
+    const res = others.length ? mapBook(chapters, others)
+      : { maps: [], report: chapters.map(c => ({ chapter: c.id, title: c.title, files: 0, coverage: 0, note: '' })), unmatched: [] };
+    chapters.forEach(c => {
+      const mine = recordings.filter(r => { const m = OWN.exec(r.name); return m && m[1] === c.id; }).sort((a, b) => b.ord - a.ord)[0];
+      if (!mine) return;
+      const one = mapBook([c], [mine]);
+      const row = res.report.findIndex(x => x.chapter === c.id);
+      if (!one.maps.length) { res.unmatched.push(mine.name); return; }
+      res.maps = res.maps.filter(m => m.chapter !== c.id).concat(one.maps);
+      res.report[row] = Object.assign({}, one.report[0], { note: ('Your own recording. ' + one.report[0].note).trim() });
+    });
+    return res;
+  }
+
   function html() {
     const { esc } = ui();
     const l = st.list;
@@ -23,6 +45,7 @@
       (l.files.length ? '<p><strong>' + l.files.length + ' recordings:</strong> ' + done + ' listened to' + (waiting ? ', ' + waiting + ' waiting' : '') + (failed ? ', <span style="color:var(--danger)">' + failed + ' failed</span>' : '') + '.</p>' +
         '<details><summary>Show the recordings</summary><table><tbody>' + l.files.map(f => '<tr><td>' + f.ord + '</td><td>' + esc(f.name) + '</td><td class="muted">' + (f.status === 'done' ? clock(f.duration) : esc(f.message || f.status)) + '</td>' +
           '<td><button class="secondary small" data-act="audiodel" data-id="' + f.id + '">Remove</button></td></tr>').join('') + '</tbody></table></details>' : '') +
+      (window.Recorder && Recorder.can() ? '<div class="row"><label class="inline" for="recch">Read a chapter yourself</label><select id="recch">' + st.chapters.map(c => '<option value="' + c.id + '"' + (c.id === st.recChapter ? ' selected' : '') + '>' + esc(c.title) + '</option>').join('') + '</select><button type="button" class="secondary" data-act="recopen">🎙 Record</button></div>' : '') +
       '<form id="audiosend"><label for="afiles">Choose recordings (you can pick many at once; they are sent in name order)</label>' +
       '<input id="afiles" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac" multiple><div class="msg"></div>' +
       '<p><button type="submit"' + (st.sending ? ' disabled' : '') + '>Send recordings</button> <span id="asending" class="muted">' + esc(st.sending) + '</span></p></form>' +
@@ -85,22 +108,39 @@
     if (!timer) timer = setInterval(refresh, 4000);
   }
 
+  const textOf = c => c.passages.map(p => p.text).join('\n\n');
+
+  async function sendOwn(chapter, blob) {
+    const ord = (st.list ? st.list.files.reduce((n, f) => Math.max(n, f.ord), 0) : 0) + 1;
+    const body = new FormData();
+    body.append('book', st.bookId); body.append('ord', String(ord)); body.append('file', blob, ownName(chapter));
+    await Net.upload('/api/ra-audio', body);
+    await refresh();
+    if (!timer) timer = setInterval(refresh, 4000);
+  }
+
+  document.addEventListener('change', ev => { if (ev.target.id === 'recch') st.recChapter = ev.target.value; });
+
   async function match() {
     const done = st.list.files.filter(f => f.status === 'done');
     const recordings = [];
     for (let i = 0; i < done.length; i++) {
       st.working = 'Reading ' + (i + 1) + ' of ' + done.length + '…'; paint();
       const h = await Net.call('apiTeacherAudioHeard', st.bookId, done[i].id);
-      recordings.push({ id: done[i].id, name: done[i].name, duration: h.duration, words: h.words });
+      recordings.push({ id: done[i].id, ord: done[i].ord, name: done[i].name, duration: h.duration, words: h.words });
     }
     st.working = 'Matching to the book…'; paint();
     await new Promise(r => setTimeout(r, 30));          // let the page draw before the work
-    st.result = Align.mapBook(st.chapters.map(c => ({ id: c.id, title: c.title, text: c.passages.map(p => p.text).join('\n\n') })), recordings);
+    st.result = combine(st.chapters.map(c => ({ id: c.id, title: c.title, text: textOf(c) })), recordings, Align.mapBook);
     st.working = '';
     paint();
   }
 
   const acts = {
+    async recopen() {
+      const pick = document.getElementById('recch').value, c = st.chapters.find(x => x.id === pick);
+      if (c) Recorder.open({ title: c.title, text: textOf(c) }, blob => sendOwn(c, blob));
+    },
     async audiomatch() { try { await match(); } catch (e) { st.working = ''; paint(); alert(e.message); } },
     async audiosave(b) {
       const box = b.closest('.card').querySelector('.msg');
@@ -127,5 +167,5 @@
     },
   };
 
-  window.Audiobook = { mount: mount, acts: acts, forms: forms };
+  window.Audiobook = { combine: combine, ownName: ownName, mount: mount, acts: acts, forms: forms };
 })();
