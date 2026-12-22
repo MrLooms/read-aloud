@@ -66,6 +66,8 @@ try {
   const q3 = (await call(t1, 'apiTeacherQuestionSave', book.id, ch1.id, short)).data.result;
   check('questions are saved', q1.id && q2.id && q3.id && q1.options.length === 3 && q1.answer === 0, [q1, q2, q3]);
   check('"after paragraph 2" becomes the last word of that paragraph', q2.afterWord === 'The gulls circled the reef. Anya counted them twice, because counting helped.'.split(' ').length - 1, q2);
+  const spot = (await call(t1, 'apiTeacherQuestionSave', book.id, ch1.id, Object.assign({}, mc, { id: q1.id, afterPara: 1 }))).data.result;
+  check('a multiple choice question can have a spot too', spot.afterPara === 1 && spot.afterWord === 4, spot);
   check('a multiple choice needs a right answer', (await call(t1, 'apiTeacherQuestionSave', book.id, ch1.id, Object.assign({}, mc, { answer: 9 }))).status === 400);
   check('a multiple choice needs two choices', (await call(t1, 'apiTeacherQuestionSave', book.id, ch1.id, Object.assign({}, mc, { options: ['only'] }))).status === 400);
   check('an empty question is refused', (await call(t1, 'apiTeacherQuestionSave', book.id, ch1.id, { kind: 'short', prompt: '  ' })).status === 400);

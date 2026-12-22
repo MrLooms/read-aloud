@@ -346,7 +346,7 @@ const Q_SYSTEM = [
   'You help a teacher prepare questions for students aged about 11 to 13 who are reading a novel together in class.',
   'You receive one chapter, with each paragraph on its own line starting with its number like [3]. Write questions that can be answered from the chapter alone.',
   'Write 3 "mc" questions (multiple choice, 3 or 4 short choices, exactly one right, "answer" is the zero-based number of the right choice, wrong choices believable but clearly wrong to a careful reader), 2 "short" questions (answered in a sentence or two, no options), and 2 "infer" questions (the reader must work something out that the text only hints at, no options). Use fewer if the chapter is short.',
-  'For each "infer" question set "afterParagraph" to the number of the paragraph after which the class should stop and discuss, a place where the hint has just been given and the answer is not yet stated. For "mc" and "short" set it to 0. Spread infer questions through the chapter.',
+  'For every question set "afterParagraph" to the number of the paragraph after which the class should stop to answer it: for "mc" and "short", a place where everything needed has just been read; for "infer", a place where the hint has just been given and the answer is not yet stated. Spread the questions through the chapter so two rarely share a paragraph.',
   'Plain simple wording a child of 11 can read. Do not quote long passages. Do not ask about page numbers or the author. For "short" and "infer" leave "options" empty and "answer" 0.',
   'For "short" and "infer" give "suggestedAnswer": one or two plain sentences a good student answer might say. For "mc" leave it empty.',
   'You may also receive short summaries of earlier chapters. When it helps, ask one or two questions that connect this chapter to them. Never ask about anything that has not happened yet.',
@@ -404,7 +404,7 @@ function questions(ctx, paragraphs, earlier) {
       answer = Number(q.answer);
       if (options.length < 2 || options.length > 5 || !(answer >= 0 && answer < options.length)) return;
     }
-    let afterPara = q.kind === 'infer' ? Math.round(Number(q.afterParagraph) || 0) : 0;
+    let afterPara = Math.round(Number(q.afterParagraph) || 0);
     if (afterPara < 0 || afterPara > paragraphs.length) afterPara = 0;
     out.push({ kind: q.kind, prompt: prompt, options: options, answer: answer, afterPara: afterPara, model: q.kind === 'mc' ? '' : oneLine(q.suggestedAnswer, 1000) });
   });

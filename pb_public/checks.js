@@ -85,7 +85,7 @@
   const aiMarkButton = (q, classId, ai) => ai && q.kind !== 'mc' && q.answers.some(a => !a.mark) ? '<button class="small" data-act="qaimark" data-id="' + q.id + '" data-class="' + classId + '">Mark with AI</button>' : '';
 
   function qLine(q) {
-    return '<tr><td><span class="muted">' + esc(KIND[q.kind]) + (q.kind === 'infer' && q.afterPara ? ', after paragraph ' + q.afterPara : '') + '</span><br>' + esc(q.prompt) +
+    return '<tr><td><span class="muted">' + esc(KIND[q.kind]) + (q.afterPara ? ', after paragraph ' + q.afterPara : '') + '</span><br>' + esc(q.prompt) +
       (q.kind === 'mc' ? '<ol class="qlist" type="A">' + q.options.map((o, i) => '<li' + (i === q.answer ? ' class="good"><b>' : '>') + esc(o) + (i === q.answer ? '</b> ✓' : '') + '</li>').join('') + '</ol>' : '') + suggested(q) + '</td>' +
       '<td class="row"><button class="secondary small" data-act="qedit" data-id="' + q.id + '">Edit</button><button class="secondary small" data-act="qdel" data-id="' + q.id + '">Remove</button></td></tr>';
   }
@@ -95,7 +95,8 @@
     const opts = q.options.length ? q.options : ['', '', ''];
     return '<form id="qform"><div class="row"><div><label for="qchap">Chapter</label><select id="qchap">' + ed.chapters.map(c => '<option value="' + c.id + '"' + (c.id === (q.chapter || ed.chapter) ? ' selected' : '') + '>' + esc(c.title) + '</option>').join('') + '</select></div>' +
       '<div><label for="qkind">Kind</label><select id="qkind">' + Object.keys(KIND).map(k => '<option value="' + k + '"' + (q.kind === k ? ' selected' : '') + '>' + KIND[k] + '</option>').join('') + '</select></div>' +
-      '<div id="qparawrap"' + (q.kind === 'infer' ? '' : ' hidden') + '><label for="qpara">Pause after paragraph (0 = ask by hand)</label><input id="qpara" type="number" min="0" max="999" value="' + (q.afterPara || 0) + '" style="width:6em"></div></div>' +
+      '<div><label for="qpara">Ask after paragraph (0 = only by hand)</label><input id="qpara" type="number" min="0" max="999" value="' + (q.afterPara || 0) + '" style="width:6em"></div></div>' +
+      '<p class="muted" id="qparahint"></p>' +
       '<label for="qprompt">Question</label><textarea id="qprompt" rows="2" maxlength="600" required>' + esc(q.prompt) + '</textarea>' +
       '<div id="qmodelwrap"' + (q.kind === 'mc' ? ' hidden' : '') + '><label for="qmodel">Suggested answer (only you see it)</label><textarea id="qmodel" rows="2" maxlength="1000">' + esc(q.model || '') + '</textarea></div>' +
       '<div id="qoptwrap"' + (q.kind === 'mc' ? '' : ' hidden') + '><label for="qopts">Choices, one per line</label><textarea id="qopts" rows="4">' + esc(opts.join('\n')) + '</textarea>' +
@@ -142,13 +143,25 @@
       (ed.suggestions ? sugHtml() : '') + summaryHtml() +
       (ed.list.length ? ed.chapters.filter(c => byChapter[c.id]).map(c => '<details><summary><strong>' + esc(c.title) + '</strong> (' + byChapter[c.id].length + ')</summary><table><tbody>' + byChapter[c.id].map(qLine).join('') + '</tbody></table></details>').join('') : '<p class="muted">No questions yet.</p>') +
       '<h3>' + (ed.editing ? 'Edit question' : 'Write a question') + '</h3>' + formHtml() + '</div>';
+    paintHint();
     typed.forEach(x => { const t = document.getElementById(x[0]); if (t) t.value = x[1]; });
   }
+
+  // shows where the chosen paragraph ends, so a number can be picked without counting
+  function paintHint() {
+    const el = $('#qparahint'), chap = $('#qchap'), box = $('#qpara');
+    if (!el || !chap || !box) return;
+    const c = ed.chapters.find(x => x.id === chap.value), n = Number(box.value);
+    if (!c || !n) { el.textContent = c ? 'This chapter has ' + c.paras.length + ' paragraphs.' : ''; return; }
+    const p = c.paras[n - 1];
+    el.textContent = p ? 'Paragraph ' + n + ' ends: “…' + p.trim().split(/\s+/).slice(-14).join(' ') + '”' : 'This chapter has only ' + c.paras.length + ' paragraphs.';
+  }
+  document.addEventListener('input', ev => { if (ev.target.id === 'qpara') paintHint(); });
 
   async function reloadEditor() { ed.list = await Net.call('apiTeacherQuestions', ed.bookId); paintEditor(); }
 
   async function mountEditor(bookId, chapters) {
-    ed = { bookId: bookId, chapters: chapters.map(c => ({ id: c.id, title: c.title })), list: [], ai: false, suggestions: null, suggestChapter: chapters[0] ? chapters[0].id : '', working: '', editing: null, chapter: chapters[0] ? chapters[0].id : '' };
+    ed = { bookId: bookId, chapters: chapters.map(c => ({ id: c.id, title: c.title, paras: (c.passages || []).map(p => p.text).join('\n\n').split(/\n{2,}/).filter(p => p.trim()) })), list: [], ai: false, suggestions: null, suggestChapter: chapters[0] ? chapters[0].id : '', working: '', editing: null, chapter: chapters[0] ? chapters[0].id : '' };
     try { ed.ai = (await Net.call('apiTeacherAiReady')).ready; } catch (e) { /* no AI */ }
     try { ed.list = await Net.call('apiTeacherQuestions', bookId); } catch (e) { /* none */ }
     try { ed.summaries = await Net.call('apiTeacherSummaries', bookId); } catch (e) { /* none */ }
@@ -158,10 +171,11 @@
   document.addEventListener('toggle', ev => { if (ev.target.id === 'sumbox') ed.sumOpen = ev.target.open; }, true);
 
   document.addEventListener('change', ev => {
+    if (ev.target.id === 'qauto') { localStorage.setItem(AUTO, ev.target.checked ? 'on' : 'off'); if (cs && !ev.target.checked) { cs.queue = []; cs.painted = ''; } }
+    if (ev.target.id === 'qchap') paintHint();
     if (ev.target.id === 'qkind') {
       const k = ev.target.value;
-      const w = $('#qparawrap'), o = $('#qoptwrap');
-      if (w) w.hidden = k !== 'infer';
+      const o = $('#qoptwrap');
       if (o) o.hidden = k !== 'mc';
       const m = $('#qmodelwrap'); if (m) m.hidden = k === 'mc';
     }
@@ -169,10 +183,14 @@
 
   /* ================= the teacher: during a reading ================= */
 
-  let cs = null;   // { classId, bookId, chapterId, list, open, timer, asked: {}, lastPos }
+  let cs = null;   // { classId, bookId, chapterId, list, open, timer, asked: {}, lastPos, queue: [] }
+
+  // "Ask at their spots" is remembered on this computer; on unless the teacher turns it off.
+  const AUTO = 'read-aloud-autoask';
+  const autoOn = () => localStorage.getItem(AUTO) !== 'off';
 
   function consoleHtml() {
-    return '<div class="card" id="checkscard"><h2>Questions and pulse</h2><div id="pulseboard"></div><div id="qconsole"></div></div>';
+    return '<div class="card" id="checkscard"><h2>Questions and pulse</h2><label class="check"><input type="checkbox" id="qauto"' + (autoOn() ? ' checked' : '') + '> Ask questions automatically at their spots (pauses the reading)</label><div id="pulseboard"></div><div id="qconsole"></div></div>';
   }
 
   function paintConsole(live) {
@@ -182,7 +200,7 @@
       '<button class="secondary small" data-act="pulsereset">Clear</button></div>' +
       (['confused'].some(k => live.pulse[k] > 0) ? '<p class="muted">Confused: ' + esc(live.pulseNames.confused.join(', ')) + '</p>' : '');
     const open = live.open;
-    const key = JSON.stringify([open, live.total]);
+    const key = JSON.stringify([open, live.total, cs.queue.length]);
     if (key === cs.painted) return;
     cs.painted = key;
     const here = cs.list.filter(q => q.chapter === cs.chapterId);
@@ -190,9 +208,9 @@
       qc.innerHTML = '<div class="notice"><strong>Open now:</strong> ' + esc(open.prompt) + ' <span class="muted">(' + open.count + ' of ' + live.total + ' answered)</span>' +
         (open.kind === 'mc' ? '<ol class="qlist" type="A">' + open.options.map((o, i) => '<li' + (i === open.answer ? ' class="good"' : '') + '>' + esc(o) + (i === open.answer ? ' ✓' : '') + ' <b>' + open.counts[i] + '</b><span class="bar" style="width:' + (open.count ? Math.round(open.counts[i] / open.count * 100) : 0) + '%"></span></li>').join('') + '</ol>'
           : suggested(open) + '<div class="qanswers">' + open.answers.map(answerRow).join('') + '</div>') +
-        '<p class="row"><button data-act="qclose">Close the question</button>' + aiMarkButton(open, cs.classId, cs.ai) + '</p></div>';
+        '<p class="row"><button data-act="qclose">' + (cs.queue.length ? 'Next question (' + cs.queue.length + ' more here)' : 'Close the question') + '</button>' + aiMarkButton(open, cs.classId, cs.ai) + '</p></div>';
     } else if (!here.length) qc.innerHTML = '<p class="muted">No questions written for this chapter. Add them on the book\'s page.</p>';
-    else qc.innerHTML = '<table><tbody>' + here.map(q => '<tr><td><span class="muted">' + esc(KIND[q.kind]) + (q.afterPara ? ', pauses after paragraph ' + q.afterPara : '') + '</span><br>' + esc(q.prompt) + '</td><td><button class="small" data-act="qask" data-id="' + q.id + '">Ask now</button></td></tr>').join('') + '</tbody></table>';
+    else qc.innerHTML = '<table><tbody>' + here.map(q => '<tr><td><span class="muted">' + esc(KIND[q.kind]) + (q.afterPara ? ', after paragraph ' + q.afterPara : '') + '</span><br>' + esc(q.prompt) + '</td><td><button class="small" data-act="qask" data-id="' + q.id + '">Ask now</button></td></tr>').join('') + '</tbody></table>';
   }
 
   async function poll() {
@@ -200,27 +218,32 @@
     try { const live = await Net.call('apiTeacherLive', cs.classId); if (live.active) { cs.open = live.open; paintConsole(live); } } catch (e) { /* try again */ }
   }
 
-  // "Pause and infer": when the class reaches the end of a chosen paragraph, pause the reading and open the question.
+  // When the class reaches the end of a question's paragraph, pause the reading and open it. Several at one spot are asked one after another.
   function watchPosition() {
     if (!cs || !$('#checkscard')) return;
     const L = window.Live && Live.console && Live.console();
-    if (!L || !L.clock || !L.st || L.st.paused || cs.open) { cs.lastPos = null; return; }
+    if (!autoOn() || !L || !L.clock || !L.st || L.st.paused || cs.open) { cs.lastPos = null; return; }
     const pos = L.clock();
     if (pos == null) return;
     const last = cs.lastPos;
     cs.lastPos = pos;
     if (last == null || pos - last > 40 || pos < last) return;                 // a jump (seek) is not reading past it
-    const q = cs.list.find(x => x.chapter === cs.chapterId && x.kind === 'infer' && x.afterPara > 0 && !cs.asked[x.id] && last < x.afterWord + 1 && pos >= x.afterWord + 1);
-    if (!q) return;
-    cs.asked[q.id] = true;
-    Live.control('pause').then(() => ask(q.id)).catch(() => {});
+    const end = Math.max(0, L.st.wordCount - 1);          // the clock stops on the last word, so a spot at the very end is reached there
+    const due = cs.list.filter(x => {
+      const at = Math.min(end, x.afterWord + 1);
+      return x.chapter === cs.chapterId && x.afterPara > 0 && !cs.asked[x.id] && last < at && pos >= at;
+    });
+    if (!due.length) return;
+    due.forEach(x => { cs.asked[x.id] = true; });
+    cs.queue = due.slice(1).map(x => x.id);
+    Live.control('pause').then(() => ask(due[0].id)).catch(() => {});
   }
 
   async function ask(id) { try { await Net.call('apiTeacherAsk', cs.classId, id); await poll(); } catch (e) { alert(e.message); } }
 
   async function mountConsole(classId, bookId, chapterId) {
     stopConsole();
-    cs = { ai: false, painted: '', classId: classId, bookId: bookId, chapterId: chapterId, list: [], open: null, asked: {}, lastPos: null, timer: null, timer2: null };
+    cs = { ai: false, painted: '', classId: classId, bookId: bookId, chapterId: chapterId, list: [], queue: [], open: null, asked: {}, lastPos: null, timer: null, timer2: null };
     try { cs.list = await Net.call('apiTeacherQuestions', bookId); } catch (e) { /* none */ }
     try { const r = await Net.call('apiTeacherAiReady'); if (cs) cs.ai = r.ready; } catch (e) { /* no AI */ }
     await poll();
@@ -286,8 +309,8 @@
     async qedit(b) { ed.editing = ed.list.find(q => q.id === b.dataset.id) || null; paintEditor(); const f = $('#qform'); if (f) f.scrollIntoView({ block: 'center' }); },
     async qcancel() { ed.editing = null; paintEditor(); },
     async qdel(b) { if (!confirm('Remove this question and the answers students gave to it?')) return; await Net.call('apiTeacherQuestionDelete', ed.bookId, b.dataset.id); await reloadEditor(); },
-    async qask(b) { await ask(b.dataset.id); },
-    async qclose() { await ask(''); },
+    async qask(b) { cs.asked[b.dataset.id] = true; await ask(b.dataset.id); },
+    async qclose() { await ask(cs.queue.shift() || ''); },
     async pulsereset() { await Net.call('apiTeacherPulseReset', cs.classId); await poll(); },
     async showresults(b) { await showResults(b.dataset.id); },
     async qmark(b) {

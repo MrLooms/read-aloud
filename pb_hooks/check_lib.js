@@ -76,7 +76,6 @@ function savedFrom(ctx, rec, chapter, q) {
   if (prompt.length > 600) fail('The question is too long (600 letters at most).');
   const o = cleanOptions(kind, q.options, q.answer);
   let afterPara = Math.round(Number(q.afterPara) || 0);
-  if (kind !== 'infer') afterPara = 0;
   const paras = paragraphsOf(ctx.db, chapter.id).length;
   if (afterPara < 0 || afterPara > paras) fail('That chapter has ' + paras + ' paragraphs.');
   rec.set('chapter', chapter.id); rec.set('book', chapter.getString('book'));
