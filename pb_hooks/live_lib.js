@@ -196,6 +196,7 @@ const API = {
     const open = require(`${__hooks}/check_lib.js`).openFor(ctx.db, s, me);
     out.questions = open;
     out.discuss = require(`${__hooks}/discuss_lib.js`).forStudent(ctx.db, s, me);
+    out.react = require(`${__hooks}/react_lib.js`).forStudent(ctx.db, s, me);
     if (s.getBool('audio') && text(haveAudio) !== chapterId) out.audioInfo = audioLib().playerInfo(ctx.db, chapterId);
     if (text(haveChapter) !== chapterId) {
       const chapter = ctx.db.findRecordById('chapters', chapterId);

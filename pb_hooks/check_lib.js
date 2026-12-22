@@ -1,14 +1,11 @@
 // Phase 4: checkpoints. The teacher writes questions for a chapter (multiple choice, short answer, or "pause and infer" tied to a place in the text).
 // During a live read the teacher opens one question; students see it (never the right answer), answer, and the teacher watches the tally.
-// The pulse check is four taps ("confused / got it / loving it / surprised") that only the teacher sees, as counts and names.
 // Questions are written by the teacher; the AI only drafts them from the teacher's own book text, and the teacher approves each one.
 
 const ra = require(`${__hooks}/ra_lib.js`);
 const { fail, find, list, text } = ra;
 
 const KINDS = ['mc', 'short', 'infer'];
-const PULSES = ['confused', 'gotit', 'loving', 'surprised'];
-const PULSE_WINDOW = 3 * 60 * 1000;           // a vote counts for three minutes unless the teacher clears the board sooner
 const MAX_PER_CHAPTER = 40;
 
 const wordsIn = s => String(s).split(/\s+/).filter(Boolean).length;
@@ -278,7 +275,7 @@ const API = {
     return { open: openIds(s) };
   },
 
-  // What the console polls: the tally for each open question (newest first) and the pulse board.
+  // What the console polls: the tally for each open question (newest first).
   apiTeacherLive: (ctx, classId) => {
     const cls = ra.ownClass(ctx, classId);
     const s = activeFor(ctx.db, cls.id);
@@ -286,7 +283,7 @@ const API = {
     const students = list(ctx.db, 'students', 'class = {:c}', { c: cls.id }, 'name');
     const names = {};
     students.forEach(st => { names[st.id] = st.getString('name'); });
-    const out = { active: true, open: [], pulse: {}, pulseNames: {}, total: students.length };
+    const out = { active: true, open: [], total: students.length };
     openIds(s).reverse().forEach(id => {
       const rec = find(ctx.db, 'checkpoints', 'id = {:id}', { id: id });
       if (!rec) return;
@@ -301,23 +298,7 @@ const API = {
       });
       out.open.push(v);
     });
-    const since = Math.max(s.getFloat('pulseSince'), nowMs() - PULSE_WINDOW);
-    PULSES.forEach(k => { out.pulse[k] = 0; out.pulseNames[k] = []; });
-    list(ctx.db, 'pulses', 'class = {:c} && ts >= {:t}', { c: cls.id, t: since }).forEach(p => {
-      const k = p.getString('kind');
-      if (out.pulse[k] === undefined) return;
-      out.pulse[k]++; out.pulseNames[k].push(names[p.getString('student')] || '?');
-    });
     return out;
-  },
-
-  apiTeacherPulseReset: (ctx, classId) => {
-    const cls = ra.ownClass(ctx, classId);
-    const s = activeFor(ctx.db, cls.id);
-    if (!s) fail('There is no live read for this class.', 404);
-    s.set('pulseSince', nowMs());
-    ctx.db.save(s);
-    return true;
   },
 
   // Results for one class: every question with answers, by chapter of a book.
@@ -374,19 +355,9 @@ const API = {
     return kind === 'mc' ? { saved: true, correct: correct, answer: rec.getInt('answer') } : { saved: true };
   },
 
-  apiStudentPulse: (ctx, kind) => {
-    const me = ra.currentStudent(ctx);
-    if (!activeFor(ctx.db, me.section)) fail('Nothing is being read right now.', 404);
-    if (PULSES.indexOf(text(kind)) < 0) fail('Choose one of the buttons.');
-    let p = find(ctx.db, 'pulses', 'student = {:s}', { s: me.id });
-    if (!p) { p = new Record(ctx.db.findCollectionByNameOrId('pulses')); p.set('student', me.id); }
-    p.set('class', me.section); p.set('kind', text(kind)); p.set('ts', nowMs());
-    ctx.db.save(p);
-    return true;
-  },
 };
 
 // The AI ones are here too: they wait on the internet, so they must not run inside a database transaction.
 const READ_ONLY = ['apiTeacherQuestions', 'apiTeacherAiQuestions', 'apiTeacherLive', 'apiTeacherQuestionResults', 'apiTeacherSummaries', 'apiTeacherAiSummary', 'apiTeacherAiMark'];
 
-module.exports = { API: API, READ_ONLY: READ_ONLY, openFor: openFor, PULSES: PULSES };
+module.exports = { API: API, READ_ONLY: READ_ONLY, openFor: openFor };

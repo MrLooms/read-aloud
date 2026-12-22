@@ -1,4 +1,4 @@
-// Checks the Phase 4 checkpoints: writing questions, opening one to the class, answers, pulse check, results, AI drafts.   node dev/test-checks.mjs
+// Checks the Phase 4 checkpoints: writing questions, opening one to the class, answers, results, AI drafts.   node dev/test-checks.mjs
 import http from 'node:http';
 import { startTestServer } from './test-lib.mjs';
 
@@ -81,7 +81,6 @@ try {
 
   // --- nothing open to students before a reading
   check('a student cannot answer with no reading', (await call(alex, 'apiStudentAnswer', q1.id, 0)).status === 409);
-  check('a student cannot send a pulse with no reading', (await call(alex, 'apiStudentPulse', 'gotit')).status === 404);
 
   await call(t1, 'apiTeacherStartSession', c1.id, ch1.id);
   const s0 = (await call(alex, 'apiStudentSession', '', '')).data.result;
@@ -130,18 +129,6 @@ try {
   await call(t1, 'apiTeacherAsk', c1.id, '', true);
   check('the teacher can close them all', (await call(alex, 'apiStudentSession', 'x', '')).data.result.questions.length === 0);
   await call(t1, 'apiTeacherAsk', c1.id, q2.id);
-
-  // --- pulse
-  check('an unknown pulse is refused', (await call(alex, 'apiStudentPulse', 'angry')).status === 400);
-  await call(alex, 'apiStudentPulse', 'confused');
-  await call(cam, 'apiStudentPulse', 'confused');
-  await call(alex, 'apiStudentPulse', 'gotit');       // the latest vote counts
-  const p1 = (await call(t1, 'apiTeacherLive', c1.id)).data.result;
-  check('the pulse tally counts each student\'s latest vote', p1.pulse.confused === 1 && p1.pulse.gotit === 1 && p1.pulseNames.gotit[0] === 'Alex W.', p1.pulse);
-  check('a student cannot clear the board', [401, 403].includes((await call(alex, 'apiTeacherPulseReset', c1.id)).status));
-  await call(t1, 'apiTeacherPulseReset', c1.id);
-  const p2 = (await call(t1, 'apiTeacherLive', c1.id)).data.result;
-  check('the teacher can clear the board', Object.values(p2.pulse).every(n => n === 0), p2.pulse);
 
   // --- results
   const res = (await call(t1, 'apiTeacherQuestionResults', c1.id, book.id)).data.result;

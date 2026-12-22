@@ -1,21 +1,15 @@
-// Checkpoints. Teacher: write questions for a chapter (or have the AI draft them), open one to the class during a reading, watch the answers and the
-// pulse check, see results afterwards. Student: a question sheet that appears when the teacher opens one, and four pulse buttons.
+// Checkpoints. Teacher: write questions for a chapter (or have the AI draft them), open one to the class during a reading, watch the answers,
+// see results afterwards. Student: questions wait in the panel beside the text.
 (function () {
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const $ = sel => document.querySelector(sel);
   const KIND = { mc: 'Multiple choice', short: 'Short answer', infer: 'Pause and infer' };
-  const PULSES = [['confused', '😕', 'Confused'], ['gotit', '👍', 'Got it'], ['loving', '😍', 'Loving it'], ['surprised', '😮', 'Surprised']];
   const LETTERS = 'ABCDE';
 
   /* ================= the student ================= */
 
   // Questions wait in the panel beside the text; the reading carries on. "later" shrinks one without losing it.
-  let waiting = [], later = {}, drafts = {}, pulseMine = '', tab = 'q';
-
-  function pulseBar() {
-    return '<div class="pulsebar row" role="group" aria-label="How is it going?"><span class="muted">How is it going?</span>' +
-      PULSES.map(p => '<button type="button" class="secondary small' + (pulseMine === p[0] ? ' on' : '') + '" data-act="pulse" data-kind="' + p[0] + '" aria-pressed="' + (pulseMine === p[0]) + '">' + p[1] + ' ' + p[2] + '</button>').join('') + '</div>';
-  }
+  let waiting = [], later = {}, drafts = {}, tab = 'q';
 
   // the side panel; the live page puts it beside the text
   function panelHtml() {
@@ -222,15 +216,12 @@
   const pauseOn = () => localStorage.getItem(PAUSE) === 'on';
 
   function consoleHtml() {
-    return '<div class="card" id="checkscard"><h2>Questions and pulse</h2><label class="check"><input type="checkbox" id="qauto"' + (autoOn() ? ' checked' : '') + '> Ask questions automatically at their spots</label><label class="check"><input type="checkbox" id="qpause"' + (pauseOn() ? ' checked' : '') + '> Pause the reading when a question goes out</label><div id="pulseboard"></div><div id="qconsole"></div></div>';
+    return '<div class="card" id="checkscard"><h2>Questions</h2><label class="check"><input type="checkbox" id="qauto"' + (autoOn() ? ' checked' : '') + '> Ask questions automatically at their spots</label><label class="check"><input type="checkbox" id="qpause"' + (pauseOn() ? ' checked' : '') + '> Pause the reading when a question goes out</label><div id="qconsole"></div></div>';
   }
 
   function paintConsole(live) {
-    const pb = $('#pulseboard'), qc = $('#qconsole');
-    if (!pb || !qc || !cs) return;
-    pb.innerHTML = '<div class="row pulseboard">' + PULSES.map(p => '<span class="pulsecell" title="' + esc((live.pulseNames[p[0]] || []).join(', ')) + '"><span class="pulseemoji">' + p[1] + '</span> <b>' + live.pulse[p[0]] + '</b> <span class="muted">' + p[2] + '</span></span>').join('') +
-      '<button class="secondary small" data-act="pulsereset">Clear</button></div>' +
-      (['confused'].some(k => live.pulse[k] > 0) ? '<p class="muted">Confused: ' + esc(live.pulseNames.confused.join(', ')) + '</p>' : '');
+    const qc = $('#qconsole');
+    if (!qc || !cs) return;
     const open = live.open;
     const key = JSON.stringify([open.map(q => [q.id, q.prompt, q.count, q.counts, q.answers.map(a => [a.id, a.name, a.answer, a.mark, a.note])]), live.total]);
     if (key === cs.painted) return;
@@ -326,11 +317,6 @@
       document.querySelectorAll('.sidetab').forEach(x => { const on = x.dataset.tab === tab; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
       $('#qlist').hidden = tab !== 'q'; $('#dview').hidden = tab !== 'd';
     },
-    async pulse(b) {
-      pulseMine = b.dataset.kind;
-      document.querySelectorAll('.pulsebar button').forEach(x => { const on = x.dataset.kind === pulseMine; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
-      await Net.call('apiStudentPulse', pulseMine);
-    },
     async qsuggest() {
       ed.suggestChapter = $('#qsugchap').value; ed.working = 'Asking the AI…'; paintEditor();
       try { const r = await Net.call('apiTeacherAiQuestions', ed.bookId, ed.suggestChapter); ed.suggestions = r.suggestions; ed.earlier = r.earlier; } catch (e) { alert(e.message); }
@@ -349,7 +335,6 @@
     async qdel(b) { if (!confirm('Remove this question and the answers students gave to it?')) return; await Net.call('apiTeacherQuestionDelete', ed.bookId, b.dataset.id); await reloadEditor(); },
     async qask(b) { cs.asked[b.dataset.id] = true; await askNow(b.dataset.id); },
     async qclose(b) { await Net.call('apiTeacherAsk', cs.classId, b.dataset.id, true); await poll(); },
-    async pulsereset() { await Net.call('apiTeacherPulseReset', cs.classId); await poll(); },
     async showresults(b) { await showResults(b.dataset.id); },
     async qmark(b) {
       const classId = cs && b.closest('#checkscard') ? cs.classId : $('[data-act=showresults]').dataset.id;
@@ -397,6 +382,5 @@
     },
   };
 
-  window.Checks = { acts: acts, forms: forms, pulseBar: pulseBar, panelHtml: panelHtml, show: show, forgetQuestions: forgetQuestions, mountEditor: mountEditor, consoleHtml: consoleHtml, mountConsole: mountConsole, stopConsole: stopConsole, mountResults: mountResults,
-    resetPulse: () => { pulseMine = ''; } };
+  window.Checks = { acts: acts, forms: forms, panelHtml: panelHtml, show: show, forgetQuestions: forgetQuestions, mountEditor: mountEditor, consoleHtml: consoleHtml, mountConsole: mountConsole, stopConsole: stopConsole, mountResults: mountResults };
 })();

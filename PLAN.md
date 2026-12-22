@@ -47,7 +47,7 @@ Built the same way as Beau Monde! and Skyfray: self-hosted **PocketBase** app, p
 **Checkpoints**
 - Comprehension questions after a passage (multiple choice, short answer).
 - Pause-and-infer prompts at teacher-set spots mid-passage. Highlight stops and the prompt appears.
-- Pulse check (emoji: confused / got it / loving it / surprised), live tally.
+- Reactions (love it, funny, surprised, sad, I wonder, confused), live tally.
 - AI drafts questions and vocab on upload. Teacher edits and approves everything before students see it.
 
 **Student voice**
@@ -106,7 +106,7 @@ PocketBase collections:
 - `lookups` (session, user, word, ts)
 - `questions` (passage, kind[comp|infer], prompt, options_json, anchor_word_index)
 - `answers` (question, user, answer, ts)
-- `pulses` (session, user, value, ts)
+- `reactions` (class, student, session, chapter, word, kind, ts)
 - `submissions` (session, user, kind[question|comment], body, status, ts)
 - `drawings` (user, passage, file, ts)
 - `tracker_entries` (user, book, kind[character|setting], name, notes, passage)
@@ -145,7 +145,7 @@ Teacher console, synced highlight and scroll, WPM control, passage release and g
 Tap-to-define, pronunciation, glossary, heatmap (ELL translation parked). **BUILT (Dec 2026):** teacher word list per book (`vocab`, by hand or AI-suggested then approved), student tap sheet with the teacher's kid-friendly definition (plurals and -ed/-ing find the base word), hear the word and the definition (browser voice; Kokoro audio later), My words (`glossary`), and a per-class heatmap of taps (`lookups`) with define-it-now. Fallback for undefined words: a bundled offline dictionary (WordNet, 77k words, `pb_hooks/dict`, per-book switch), labelled as the dictionary's. No outside dictionary: a tap sends nothing off the server. Only words in the released chapter can be looked up. `pb_hooks/words_lib.js`, `pb_public/words.js`, `dev/test-words.mjs`.
 
 **Phase 4: Checkpoints**
-Comprehension and infer questions, pulse check, AI drafting, results view. **BUILT (Dec 2026):** `checkpoints`, `responses`, `pulses` tables; teacher Questions card on a book (hand-written or AI-drafted then approved); console panel with Ask now / Close, live tally, pause-and-infer auto-pause when the class reaches its paragraph, pulse board; student question sheet (multiple choice marked at once, written answers editable while open) and pulse buttons; per-class Question results. `pb_hooks/check_lib.js`, `pb_public/checks.js`, `dev/test-checks.mjs`. **Added (Dec 2026):** suggested answers on written questions; teacher-approved chapter summaries (`summaries`) so drafted questions can reach back to earlier chapters without sending the whole book (never later ones); AI marking of written answers (full / partial / none, generous about spelling), only on the teacher's button, anonymous, teacher can override; students do not see marks. This is the one case where student-written text leaves the server. Word taps: only dictionary or teacher-listed words; little words (the, and, to, is...) and names are not tappable. Not built: export of results (comes with the CSV/PDF export phase).
+Comprehension and infer questions, pulse check, AI drafting, results view. **BUILT (Dec 2026):** `checkpoints`, `responses`, `pulses` tables; teacher Questions card on a book (hand-written or AI-drafted then approved); console panel with Ask now / Close, live tally, pause-and-infer auto-pause when the class reaches its paragraph, pulse board; student question sheet (multiple choice marked at once, written answers editable while open) and pulse buttons; per-class Question results. `pb_hooks/check_lib.js`, `pb_public/checks.js`, `dev/test-checks.mjs`. **Added (Dec 2026):** suggested answers on written questions; teacher-approved chapter summaries (`summaries`) so drafted questions can reach back to earlier chapters without sending the whole book (never later ones); AI marking of written answers (full / partial / none, generous about spelling), only on the teacher's button, anonymous, teacher can override; students do not see marks. This is the one case where student-written text leaves the server. Word taps: only dictionary or teacher-listed words; little words (the, and, to, is...) and names are not tappable. Not built: export of results (comes with the CSV/PDF export phase). The pulse check was later replaced by reactions (section 13).
 
 **Phase 5: Student voice**
 Submission box, teacher inbox with star/group/show-to-class.
@@ -224,7 +224,7 @@ Decided:
 Build order:
 1. New layout; questions do not pause; Later. **BUILT** (the Discuss and Sketch tabs appear with their pieces; sent questions stay open until the teacher closes them or releases another chapter).
 2. Discuss: Send box, teacher inbox, show for discussion. **BUILT** (`pb_hooks/discuss_lib.js`, `pb_public/discuss.js`; 500 letters, 40 per student per reading; the class page lists what was sent; the projector view now hides all teacher cards).
-3. Reactions: cooldown, markers in the text, teacher tally and overlay (replaces the pulse check).
+3. Reactions: cooldown, markers in the text, teacher tally and overlay (replaces the pulse check). **BUILT** (`pb_hooks/react_lib.js`, `pb_public/react.js`; love it, funny, surprised, sad, I wonder, confused; marks and tally cover the chapter being read).
 4. Sketch pad and teacher gallery.
 5. Away tracking.
 6. Tablet as sketch pad.

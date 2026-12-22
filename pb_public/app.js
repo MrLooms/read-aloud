@@ -5,7 +5,7 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const $ = (sel, root) => (root || app).querySelector(sel);
   const val = sel => ($(sel) ? $(sel).value : '');
-  const page = (html, narrow) => { if (window.Words) Words.close(); if (window.Checks) { Checks.stopConsole(); } if (window.Discuss) Discuss.stopConsole(); app.innerHTML = '<div class="page' + (narrow ? ' narrow' : '') + '">' + html + '</div>'; };
+  const page = (html, narrow) => { if (window.Words) Words.close(); if (window.Checks) { Checks.stopConsole(); } if (window.Discuss) Discuss.stopConsole(); if (window.Reactions) Reactions.stopConsole(); app.innerHTML = '<div class="page' + (narrow ? ' narrow' : '') + '">' + html + '</div>'; };
   const err = msg => '<div class="error" role="alert">' + esc(msg) + '</div>';
   const showError = (e, where) => { const box = $(where || '#msg'); if (box) box.innerHTML = err(e.message || 'Something went wrong.'); };
   const busy = async (btn, fn) => {
@@ -160,6 +160,7 @@
       if (window.Audiobook && Audiobook.acts[act]) { await Audiobook.acts[act](b); return; }
       if (window.Words && Words.acts[act]) { await Words.acts[act](b); return; }
       if (window.Discuss && Discuss.acts[act]) { await Discuss.acts[act](b); return; }
+      if (window.Reactions && Reactions.acts[act]) { await Reactions.acts[act](b); return; }
       if (window.Checks && Checks.acts[act]) { await Checks.acts[act](b); return; }
       if (act === 'who') { state.who = b.dataset.who; return viewLogin(); }
       if (act === 'signup') { state.signup = true; return viewSignup(); }

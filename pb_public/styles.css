@@ -105,8 +105,14 @@ body.projector .rtext { max-width: 38em; font-size: calc(var(--rsize) * 1.5); }
 .gloss-card { background: #fff; color: #1d2433; border-radius: 12px; padding: 18px; max-width: 40rem; width: 100%; }
 
 /* checkpoints */
-.pulsebar { margin: 6px 0; gap: 6px; }
-.pulsebar button.on { background: #1d2433; color: #fff; }
+.reactbar { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; padding: 8px 10px; background: #fff; color: #1d2433; border: 1px solid var(--line); border-radius: 12px; }
+.reactbar .react { font-size: 1.5rem; line-height: 1; padding: 6px 12px; background: #f3f5fb; color: #1d2433; border: 2px solid #c7cfe3; }
+.reactbar .react:disabled { opacity: .4; cursor: default; }
+.reactbar .react.on:disabled { opacity: 1; background: #ffe58a; border-color: #b7791f; transform: scale(1.15); }
+.reactbar .muted { color: #5b6477; }
+.reader .w[data-mark] { position: relative; }
+.reader .w[data-mark]::after { content: attr(data-mark); position: absolute; left: 0; top: -.8em; font-size: .75em; line-height: 1; white-space: nowrap; pointer-events: none; }
+body.projector .reader .w[data-mark]::after { display: none; }
 .page.wide.live { max-width: 1400px; }
 .livecols { display: flex; align-items: flex-start; gap: 14px; }
 .livemain { flex: 1; min-width: 0; }
@@ -140,6 +146,7 @@ body.projector #liveconsole > :not(#rbox) { display: none; }
 @media (max-width: 800px) {
   .livecols { flex-direction: column; align-items: stretch; }
   .sidepanel { width: auto; bottom: 0; top: auto; max-height: 45vh; }
+  .reactbar { top: 0; bottom: auto; }            /* the panel has the bottom of a narrow screen */
 }
 .qprompt { font-size: 1.25rem; line-height: 1.4; margin: .2em 0 .7em; font-weight: 600; }
 .qopts { display: grid; gap: 8px; }
@@ -151,8 +158,8 @@ body.projector #liveconsole > :not(#rbox) { display: none; }
 .qlist { margin: .3em 0 .3em 1.4em; padding: 0; }
 .qlist li { position: relative; }
 .qlist li .bar { display: block; height: 6px; background: #2a5bd7; border-radius: 3px; margin: 2px 0 4px; }
-.pulseboard { gap: 14px; align-items: center; }
-.pulseemoji { font-size: 1.5rem; }
+.rtally { gap: 14px; align-items: center; }
+.remoji { font-size: 1.5rem; }
 .qanswers { max-height: 18rem; overflow: auto; }
 .qrow { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; border-top: 1px solid #d8ddea; padding: 8px 0; }
 .qmarks { flex: none; gap: 4px; }

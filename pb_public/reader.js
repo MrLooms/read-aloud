@@ -183,7 +183,24 @@
     run();
     layout();
 
+    // Small notes over words (reactions). They are drawn by CSS from data-mark, so they never move the text.
+    let marked = [], markKey = '';
+    function mark(items) {
+      const key = JSON.stringify(items);
+      if (key === markKey) return;
+      markKey = key;
+      marked.forEach(s => { s.removeAttribute('data-mark'); s.removeAttribute('title'); });
+      marked = [];
+      items.forEach(m => {
+        const s = spans[m.word];
+        if (!s) return;
+        s.setAttribute('data-mark', m.text); s.title = m.title;
+        marked.push(s);
+      });
+    }
+
     active = {
+      mark: mark,
       relayout: () => layout(),
       jump: () => { follow = true; shown = -1; shownWord = -1; update(true); },
       words: spans.length,
