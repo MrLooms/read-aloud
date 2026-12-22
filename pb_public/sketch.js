@@ -6,7 +6,7 @@
   const W = 800, H = 600, UNDO = 15;
   const COLOURS = [['#1d2433', 'Black'], ['#d62828', 'Red'], ['#f77f00', 'Orange'], ['#fcbf49', 'Yellow'], ['#2e9b4d', 'Green'], ['#2a5bd7', 'Blue'], ['#7b2cbf', 'Purple'], ['#8d5524', 'Brown'], ['#ff8fab', 'Pink'], ['#9aa0a6', 'Grey']];
   const TOOLS = [['pen', '✏️ Pen'], ['eraser', '🧽 Eraser'], ['fill', '🪣 Fill'], ['line', '╱ Line'], ['rect', '▭ Box'], ['oval', '◯ Circle']];
-  const SIZES = [[4, 'Thin'], [10, 'Medium'], [24, 'Thick']];
+  const SIZES = [[4, 'Thin', 6], [10, 'Medium', 12], [24, 'Thick', 20]];    // line width, name, width of its dot on the button
 
   // pictures already fetched, by id and when it was sent
   let pictures = {};
@@ -34,7 +34,7 @@
     node.className = 'qcard kpad';
     node.innerHTML = '<div class="ktools" role="group" aria-label="Drawing tools">' + TOOLS.map(t => '<button type="button" class="ktool" data-tool="' + t[0] + '">' + t[1] + '</button>').join('') + '</div>' +
       '<div class="ktools" role="group" aria-label="Colour">' + COLOURS.map(c => '<button type="button" class="kcolour" data-colour="' + c[0] + '" style="background:' + c[0] + '" title="' + c[1] + '" aria-label="' + c[1] + '"></button>').join('') + '</div>' +
-      '<div class="ktools" role="group" aria-label="Line size">' + SIZES.map(s => '<button type="button" class="ktool" data-size="' + s[0] + '">' + s[1] + '</button>').join('') +
+      '<div class="ktools" role="group" aria-label="Line size">' + SIZES.map(s => '<button type="button" class="ktool ksize" data-size="' + s[0] + '" title="' + s[1] + '" aria-label="' + s[1] + ' line"><span class="kdot" style="width:' + s[2] + 'px;height:' + s[2] + 'px"></span></button>').join('') +
       '<button type="button" class="ktool" data-k="undo">↶ Undo</button><button type="button" class="ktool" data-k="clear">Clear</button><button type="button" class="ktool" data-k="big">⤢ Bigger</button></div>' +
       '<canvas width="' + W + '" height="' + H + '" aria-label="Drawing pad"></canvas>' +
       '<p class="row"><button type="button" data-k="send">Send</button><button type="button" class="secondary small" data-k="new" hidden>Start a new one</button><span class="muted kstate">Only your teacher sees it.</span></p>' +

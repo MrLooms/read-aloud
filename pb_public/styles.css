@@ -147,6 +147,8 @@ body.projector #dproj { display: block; }
 .ktools { display: flex; flex-wrap: wrap; gap: 4px; }
 .ktool { font-size: .9rem; padding: 4px 8px; background: #f3f5fb; color: #1d2433; border: 2px solid #c7cfe3; }
 .ktool.on { background: #1d2433; color: #fff; border-color: #1d2433; }
+.ksize { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; }
+.kdot { display: block; border-radius: 50%; background: currentColor; }
 .kcolour { flex: none; width: 30px; height: 30px; min-width: 0; min-height: 0; padding: 0; border-radius: 50%; border: 2px solid #c7cfe3; }
 .kcolour.on { border-color: #fff; box-shadow: 0 0 0 3px #1d2433; }
 .kpad canvas { display: block; width: 100%; height: auto; background: #fff; border: 2px solid #1d2433; border-radius: 8px; touch-action: none; cursor: crosshair; -webkit-user-select: none; user-select: none; }
