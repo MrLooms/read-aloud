@@ -34,11 +34,39 @@
     try { target.innerHTML = chapterOptions(await Net.call('apiTeacherChapterList', sel.value)); } catch (e) { target.innerHTML = ''; }
   });
 
-  /* ---------- the teacher's console ---------- */
+  /* ---------- the teacher's console (the control window) ---------- */
 
   let con = null;   // { classId, data, st, offset }
 
   const offsetFrom = (serverNow, t0) => serverNow - (t0 + Date.now()) / 2;
+
+  // The reading screen is its own window. The two talk so that it follows at once instead of at its next check.
+  const chan = window.BroadcastChannel ? new BroadcastChannel('read-aloud-screen') : null;
+  const tellScreen = () => { if (chan) chan.postMessage({ changed: true }); };
+  if (chan) chan.addEventListener('message', ev => {
+    if (ev.data && ev.data.toggle && con && ev.data.toggle === con.classId && $('#liveconsole')) control(con.st.paused ? 'play' : 'pause');
+  });
+
+  const TABS = [['text', 'Text'], ['responses', 'Responses'], ['class', 'Class'], ['settings', 'Settings']];
+  let contab = 'text', current = {}, seen = new Set();
+
+  // Discussion, sketches and answers report what they hold, so the Responses tab can show how many are new.
+  function note(kind, ids) { current[kind] = ids; paintBadge(); }
+  function paintBadge() {
+    const badge = $('#respbadge');
+    if (!badge) return;
+    const all = [].concat(...Object.values(current));
+    if (contab === 'responses') all.forEach(id => seen.add(id));
+    const n = all.filter(id => !seen.has(id)).length;
+    badge.textContent = n; badge.hidden = !n;
+  }
+  function showTab(id) {
+    contab = id;
+    document.querySelectorAll('.contab').forEach(b => { const on = b.dataset.tab === id; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    document.querySelectorAll('.conpane').forEach(p => { p.hidden = p.dataset.pane !== id; });
+    paintBadge();
+    if (id === 'text' && Reader.current()) { Reader.current().relayout(); Reader.current().jump(); }
+  }
 
   async function openConsole(classId) {
     Reader.unmount();
@@ -46,37 +74,97 @@
     const data = await Net.call('apiTeacherSession', classId);
     if (!data.active) return RA.viewClass(classId);
     stopConsoleAudio();
+    if (!con || con.classId !== classId) { contab = 'text'; seen = new Set(); }
+    current = {};
     con = { classId: classId, data: data, st: data.session, offset: offsetFrom(data.session.now, t0), audioInfo: data.audioInfo || null, engine: null };
     const idx = data.chapters.findIndex(c => c.id === data.session.chapter);
     const next = data.chapters[idx + 1];
+    const pane = (id, html) => '<div class="conpane" data-pane="' + id + '">' + html + '</div>';
     RA.page(RA.top('', '<button class="secondary" data-act="liveback">Back to the class</button>') +
       '<div id="liveconsole"><h1>' + esc(data.bookTitle) + ' &ndash; ' + esc(data.chapterTitle) + '</h1>' +
-      '<p class="muted">' + esc(data.className) + ' &middot; ' + data.students + ' students. Click a line to move the class there.</p>' +
+      '<p class="muted">' + esc(data.className) + ' &middot; ' + data.students + ' students.</p>' +
       '<div class="consolebar card"><div class="row">' +
         '<button id="cplay" data-act="livetoggle"></button>' +
         '<span class="row" role="group" aria-label="Reading speed"><button class="secondary" data-act="livewpm" data-d="-' + WPM_STEP + '" aria-label="Slower">&minus;</button>' +
           '<span id="cwpm" class="wpm" aria-live="polite"></span><button class="secondary" data-act="livewpm" data-d="' + WPM_STEP + '" aria-label="Faster">+</button></span>' +
         '<button class="secondary" data-act="livestartover">To the start</button>' +
-        '<button class="secondary" data-act="liveprojector">Projector view</button>' +
+        '<button data-act="livescreen">Reading screen ↗</button>' +
       '</div>' + (data.audioInfo ? '<div class="row" style="margin-top:8px"><label class="check"><input type="checkbox" id="caudio"> Read with the audiobook</label>' +
         '<label for="crate" class="inline">Speed</label><select id="crate">' + [70, 80, 90, 100, 110, 120, 130].map(v => '<option value="' + v + '"' + (v === (data.session.rate || 100) ? ' selected' : '') + '>' + v + '%</option>').join('') + '</select>' +
         '<label class="check"><input type="checkbox" id="csound"> Play the sound on this computer</label></div>' : '') +
       '<div class="row" style="margin-top:8px">' +
         '<select id="crel" aria-label="Chapter to release">' + data.chapters.map(c => '<option value="' + c.id + '"' + (next && c.id === next.id ? ' selected' : '') + '>' + esc(c.title) + (c.id === data.session.chapter ? ' (now)' : '') + '</option>').join('') + '</select>' +
-        '<label class="check"><input type="checkbox" id="ckeep" checked> Keep earlier chapters open to students</label>' +
-        '<button data-act="liverelease">Release this chapter</button>' +
-        '<button class="danger" data-act="liveend" data-id="' + classId + '" data-console="1">End the reading</button>' +
-      '</div><div id="cmsg"></div></div>' + Reactions.consoleHtml() + Discuss.consoleHtml() + Sketch.consoleHtml() + Away.consoleHtml() + (window.Checks ? Checks.consoleHtml() : '') + (window.Words ? Words.heatCard(classId, data.bookId, data.session.chapter) : '') + Reader.prefsHtml() + '<div id="rbox"></div></div>', false);
+        '<button class="secondary" data-act="liverelease">Release this chapter</button>' +
+      '</div><div class="contabs" role="group" aria-label="What to see">' + TABS.map(t => '<button type="button" class="contab" data-act="livetab" data-tab="' + t[0] + '">' + t[1] + (t[0] === 'responses' ? ' <span id="respbadge" class="badge awaynow" hidden></span>' : '') + '</button>').join('') +
+      '</div><div id="cmsg"></div></div>' +
+      pane('text', '<p class="muted">Click a line to move the class there.</p>' + Reactions.spotsHtml() + '<div id="rbox"></div>') +
+      pane('responses', (window.Checks ? Checks.consoleHtml() : '') + Discuss.consoleHtml() + Sketch.consoleHtml()) +
+      pane('class', Reactions.consoleHtml() + Away.consoleHtml() + (window.Words ? Words.heatCard(classId, data.bookId, data.session.chapter) : '')) +
+      pane('settings', '<div class="card"><h2>While reading</h2>' + (window.Checks ? Checks.settingsHtml() : '') +
+        '<label class="check"><input type="checkbox" id="ckeep" checked> Keep earlier chapters open to students when releasing the next</label></div>' + Reader.prefsHtml() +
+        '<p><button class="danger" data-act="liveend" data-id="' + classId + '" data-console="1">End the reading</button></p>') +
+      '</div>', false);
     document.querySelector('.page').classList.add('wide');
     con.clock = Reader.clockFor(() => con && con.st, () => con ? con.offset : 0, () => con && con.audioInfo && con.audioInfo.times);
     Reader.mount($('#rbox'), { text: data.text, copyable: true, clock: con.clock, onPick: word => control('seek', word) });
+    showTab(contab);
     paintControls();
     if (window.Checks) Checks.mountConsole(classId, data.bookId, data.session.chapter);
     Discuss.mountConsole(classId);
     Reactions.mountConsole(classId);
     Sketch.mountConsole(classId);
     Away.mountConsole(classId);
+    tellScreen();
   }
+
+  /* ---------- the reading screen (its own window, for the projector) ---------- */
+
+  let screen = null;    // { classId, st, offset, key, audioInfo, timer, busy }
+
+  function openScreen(classId) {
+    screen = { classId: classId, st: null, offset: 0, key: '', audioInfo: null, timer: null, busy: false };
+    document.body.classList.add('projector', 'screenwin');
+    document.title = 'Reading screen';
+    RA.page('<div id="screen"><div class="screenbar row"><button type="button" id="sfull">⛶ Full screen</button><span class="muted">Drag this window to the projector first. Space plays and pauses.</span></div>' +
+      Reader.prefsHtml() + '<p id="sstate" class="muted" aria-live="polite"></p><div id="rbox"></div></div>', false);
+    $('#sfull').addEventListener('click', () => document.documentElement.requestFullscreen().catch(() => {}));
+    Discuss.mountScreen(classId);
+    Sketch.mountScreen(classId);
+    screenPoll();
+    screen.timer = setInterval(screenPoll, 1000);
+  }
+
+  async function screenPoll() {
+    if (!screen || screen.busy) return;
+    screen.busy = true;
+    try {
+      const t0 = Date.now();
+      const data = await Net.call('apiTeacherSession', screen.classId, screen.key);
+      const note_ = $('#sstate');
+      if (!data.active) {
+        if (screen.key !== 'none') { screen.key = 'none'; screen.st = null; Reader.unmount(); $('#rbox').innerHTML = ''; }
+        note_.textContent = 'No reading right now. It shows up here when you start one.';
+      } else {
+        screen.st = data.session; screen.offset = offsetFrom(data.session.now, t0);
+        note_.textContent = '';
+        if (!data.same) {
+          screen.key = data.key; screen.audioInfo = data.audioInfo || null;
+          Reader.mount($('#rbox'), { text: data.text, copyable: true, clock: Reader.clockFor(() => screen && screen.st, () => screen.offset, () => screen.audioInfo && screen.audioInfo.times) });
+        } else if (Reader.current()) Reader.current().refresh();
+      }
+    } catch (e) { const el = $('#sstate'); if (el) el.textContent = 'Reconnecting…'; }
+    screen.busy = false;
+  }
+  if (chan) chan.addEventListener('message', ev => { if (ev.data && ev.data.changed) screenPoll(); });
+  document.addEventListener('keydown', ev => {
+    if (!screen || ev.key !== ' ' || /^(INPUT|SELECT|TEXTAREA|BUTTON|SUMMARY)$/.test(ev.target.tagName)) return;
+    ev.preventDefault();
+    if (chan) chan.postMessage({ toggle: screen.classId });     // the control window does the pausing, and its sound follows
+  });
+  document.addEventListener('fullscreenchange', () => {
+    document.body.classList.toggle('full', !!document.fullscreenElement);
+    if (Reader.current()) Reader.current().relayout();
+  });
 
   function paintControls() {
     if (!con || !$('#cplay')) return;
@@ -114,6 +202,7 @@
       if (r.session) { con.st = r.session; con.offset = offsetFrom(r.session.now, t0); }
       const box = $('#cmsg'); if (box) box.innerHTML = '';
     } catch (e) { const box = $('#cmsg'); if (box) box.innerHTML = '<div class="error" role="alert">' + esc(e.message) + '</div>'; }
+    tellScreen();
     paintControls();
     if (Reader.current()) Reader.current().refresh();
   }
@@ -121,30 +210,10 @@
   // Space plays and pauses, unless a control has the keyboard.
   document.addEventListener('keydown', ev => {
     if (!con || !$('#liveconsole')) return;
-    if (ev.key === 'Escape' && document.body.classList.contains('projector')) return setProjector(false);
     if (ev.key !== ' ' || /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(ev.target.tagName)) return;
     ev.preventDefault();
     control(con.st.paused ? 'play' : 'pause');
   });
-
-  function setProjector(on) {
-    document.body.classList.toggle('projector', on);
-    if (on && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
-    if (!on && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
-    let bar = $('#projbar');
-    if (on && !bar) {
-      bar = document.createElement('div'); bar.id = 'projbar'; bar.className = 'projbar';
-      // this bar sits outside the app area, so it has its own buttons
-      bar.innerHTML = '<button type="button" id="pplay"></button> <button type="button" class="secondary" id="pexit">Exit projector view</button>';
-      bar.querySelector('#pplay').addEventListener('click', () => control(con.st.paused ? 'play' : 'pause'));
-      bar.querySelector('#pexit').addEventListener('click', () => setProjector(false));
-      document.body.appendChild(bar);
-    }
-    if (!on && bar) bar.remove();
-    if (Reader.current()) Reader.current().relayout();
-  }
-  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && document.body.classList.contains('projector')) setProjector(false); });
-  setInterval(() => { const b = $('#pplay'); if (b && con) b.textContent = con.st.paused ? '▶ Play' : '❚❚ Pause'; if (!$('#liveconsole') && document.body.classList.contains('projector')) setProjector(false); }, 400);
 
   /* ---------- the student's screen ---------- */
 
@@ -248,14 +317,18 @@
     async liveend(b) {
       if (!confirm('End the reading for this class? Students go back to their home page.')) return;
       await Net.call('apiTeacherSessionControl', b.dataset.id, 'end');
-      Reader.unmount(); stopConsoleAudio(); con = null; setProjector(false);
+      Reader.unmount(); stopConsoleAudio(); con = null; tellScreen();
       await RA.viewClass(b.dataset.id);
     },
-    async liveback() { const id = con && con.classId; Reader.unmount(); stopConsoleAudio(); con = null; setProjector(false); if (id) await RA.viewClass(id); },
+    async liveback() { const id = con && con.classId; Reader.unmount(); stopConsoleAudio(); con = null; if (id) await RA.viewClass(id); },
     async livetoggle() { await control(con.st.paused ? 'play' : 'pause'); },
     async livewpm(b) { await control('wpm', con.st.wpm + Number(b.dataset.d)); },
     async livestartover() { await control('seek', 0); },
-    async liveprojector() { setProjector(!document.body.classList.contains('projector')); },
+    async livescreen() {
+      // a window of its own to drag to the projector; it carries this sign-in with it
+      if (!window.open('?screen=reading&class=' + encodeURIComponent(con.classId), 'ra-reading', 'popup,width=1100,height=750')) alert('The browser blocked the new window. Allow pop-ups for this site, then try again.');
+    },
+    async livetab(b) { showTab(b.dataset.tab); },
     async liverelease() {
       const id = $('#crel').value;
       if (id === con.st.chapter && !confirm('Start this chapter again from the beginning?')) return;
@@ -276,5 +349,5 @@
     },
   };
 
-  window.Live = { acts: acts, forms: forms, cardHtml: cardHtml, watch: watch, console: () => con, control: control };
+  window.Live = { acts: acts, forms: forms, cardHtml: cardHtml, watch: watch, console: () => con, control: control, note: note, openScreen: openScreen };
 })();

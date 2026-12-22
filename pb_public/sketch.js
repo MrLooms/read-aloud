@@ -236,7 +236,7 @@
 
   /* ================= the teacher ================= */
 
-  let box = null;   // { classId, timer }
+  let box = null;   // { classId, screen, timer }   screen: the reading screen, which only shows the pick
   const classPicture = classId => id => Net.call('apiTeacherSketch', classId, id);
 
   const consoleHtml = () => '<div class="card" id="sketchcard"><h2>Sketches</h2><div id="kgallery"><p class="muted">Sketches students send show up here.</p></div></div>';
@@ -256,18 +256,21 @@
   }
 
   async function poll() {
-    if (!box || !$('#sketchcard')) { stopConsole(); return; }
+    if (!box || !$(box.screen ? '#screen' : '#sketchcard')) { stopConsole(); return; }
     const classId = box.classId;
     let all;
     try { all = await Net.call('apiTeacherSketches', classId); } catch (e) { return; }
-    const gallery = $('#kgallery');
-    if (!box || box.classId !== classId || !gallery) return;
+    if (!box || box.classId !== classId) return;
     const live = all.filter(c => c.live);
+    if (box.screen) { projector(live.find(c => c.shown), classId); return; }
+    const gallery = $('#kgallery');
+    if (!gallery) return;
+    Live.note('sketches', live.map(c => 's' + c.id + '@' + c.v));
     if (fill(gallery, JSON.stringify(live.map(c => [c.id, c.v, c.shown, c.name])), live.length ? '<div class="kgrid">' + live.map(c => tile(c, classId)).join('') + '</div>' : '<p class="muted">Sketches students send show up here.</p>')) load(gallery, classPicture(classId));
-    projector(live.find(c => c.shown), classId);
   }
 
-  function mountConsole(classId) { stopConsole(); box = { classId: classId, timer: setInterval(poll, 2500) }; poll(); }
+  function start(classId, screen) { stopConsole(); box = { classId: classId, screen: screen, timer: setInterval(poll, screen ? 1500 : 2500) }; poll(); }
+  const mountConsole = classId => start(classId, false), mountScreen = classId => start(classId, true);
   function stopConsole() { if (box) { clearInterval(box.timer); box = null; } const el = $('#kproj'); if (el) el.remove(); }
 
   // the class page: every sketch sent in the last 60 days
@@ -295,5 +298,5 @@
     },
   };
 
-  window.Sketch = { use: way => { io = way; }, acts: acts, shownHtml: shownHtml, paneHtml: paneHtml, mount: mount, show: show, reset: reset, consoleHtml: consoleHtml, mountConsole: mountConsole, stopConsole: stopConsole, mountList: mountList };
+  window.Sketch = { use: way => { io = way; }, acts: acts, shownHtml: shownHtml, paneHtml: paneHtml, mount: mount, show: show, reset: reset, consoleHtml: consoleHtml, mountConsole: mountConsole, mountScreen: mountScreen, stopConsole: stopConsole, mountList: mountList };
 })();

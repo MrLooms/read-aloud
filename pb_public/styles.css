@@ -85,13 +85,19 @@ label.inline { display: inline; margin: 0 6px 0 0; }
 .wpm { min-width: 7.5em; text-align: center; font-weight: 600; }
 .consolebar { position: sticky; top: 0; z-index: 4; }
 body.reader-dark { background: #0d0e11; }
-.projbar { position: fixed; top: 10px; right: 10px; z-index: 20; opacity: .35; transition: opacity .2s; display: flex; gap: 8px; }
-.projbar:hover, .projbar:focus-within { opacity: 1; }
-body.projector .sidepanel, body.projector .topbar, body.projector .consolebar, body.projector .prefs, body.projector #liveconsole > h1, body.projector #liveconsole > p, body.projector .skip { display: none; }
+body.projector .skip { display: none; }
 body.projector .page { max-width: none; padding: 0; }
 body.projector .reader { border: none; border-radius: 0; min-height: 100vh; }
 body.projector .rtext { max-width: 38em; font-size: calc(var(--rsize) * 1.5); }
-@media (prefers-reduced-motion: reduce) { .projbar { transition: none; } }
+.screenbar { padding: 8px 12px; }
+#screen > .prefs, #sstate { margin: 0 12px 8px; }
+#sstate:empty { display: none; }
+body.full .screenbar, body.full #screen > .prefs { display: none; }
+.consolebar select#crel { width: auto; flex: 1 1 220px; }
+.contabs { display: flex; gap: 4px; margin-top: 8px; }
+.contab { flex: 1; background: #fff; color: #1d2433; border: 1px solid var(--line); }
+.contab.on { background: #1d2433; color: #fff; }
+.conpane[hidden] { display: none; }
 .reader[data-hl] .w.hl-word { background: var(--rink); color: var(--rbg); text-decoration: none; box-shadow: none; border-radius: 4px; }
 
 /* word tools */
@@ -133,7 +139,6 @@ body.projector .reader .w[data-mark]::after { display: none; }
 .qrow.dshowing { background: #fff4d6; }
 #dproj { display: none; position: fixed; left: 2vw; right: 2vw; bottom: 2vh; z-index: 60; max-height: 45vh; overflow: auto; font-size: 1.7rem; }
 body.projector #dproj { display: block; }
-body.projector #liveconsole > :not(#rbox) { display: none; }
 #kview[hidden] { display: none; }
 .kpad { display: grid; gap: 8px; }
 .kpad p { margin: 0; }

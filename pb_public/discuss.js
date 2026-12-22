@@ -29,7 +29,7 @@
 
   /* ================= the teacher ================= */
 
-  let box = null;   // { classId, timer }
+  let box = null;   // { classId, screen, timer }   screen: the reading screen, which only shows the picks
 
   const consoleHtml = () => '<div class="card" id="discusscard"><h2>Discussion</h2><div id="dinbox"><p class="muted">Questions and comments from students show up here.</p></div></div>';
 
@@ -49,18 +49,21 @@
   }
 
   async function poll() {
-    if (!box || !$('#discusscard')) { stopConsole(); return; }
+    if (!box || !$(box.screen ? '#screen' : '#discusscard')) { stopConsole(); return; }
     const classId = box.classId;
     let all;
     try { all = await Net.call('apiTeacherComments', classId); } catch (e) { return; }
-    if (!box || box.classId !== classId || !$('#dinbox')) return;
+    if (!box || box.classId !== classId) return;
     const live = all.filter(c => c.live);
+    if (box.screen) { projector(live.filter(c => c.shown).reverse()); return; }
+    if (!$('#dinbox')) return;
+    Live.note('comments', live.map(c => 'c' + c.id));
     fill($('#dinbox'), JSON.stringify(live.map(c => [c.id, c.name, c.body, c.shown])), live.length
       ? '<div class="qanswers">' + live.map(c => row(c, classId)).join('') + '</div>' : '<p class="muted">Questions and comments from students show up here.</p>');
-    projector(live.filter(c => c.shown).reverse());
   }
 
-  function mountConsole(classId) { stopConsole(); box = { classId: classId, timer: setInterval(poll, 2500) }; poll(); }
+  function mount(classId, screen) { stopConsole(); box = { classId: classId, screen: screen, timer: setInterval(poll, screen ? 1500 : 2500) }; poll(); }
+  const mountConsole = classId => mount(classId, false), mountScreen = classId => mount(classId, true);
   function stopConsole() { if (box) { clearInterval(box.timer); box = null; } const el = $('#dproj'); if (el) el.remove(); }
 
   // the class page: everything sent, so it can be read after class
@@ -96,5 +99,5 @@
     },
   };
 
-  window.Discuss = { acts: acts, shownHtml: shownHtml, paneHtml: paneHtml, paint: paint, show: show, forget: forget, consoleHtml: consoleHtml, mountConsole: mountConsole, stopConsole: stopConsole, mountList: mountList };
+  window.Discuss = { acts: acts, shownHtml: shownHtml, paneHtml: paneHtml, paint: paint, show: show, forget: forget, consoleHtml: consoleHtml, mountConsole: mountConsole, mountScreen: mountScreen, stopConsole: stopConsole, mountList: mountList };
 })();

@@ -28,7 +28,7 @@ Built the same way as Beau Monde! and Skyfray: self-hosted **PocketBase** app, p
 - Live read mode: a **line-by-line highlight** (decided after Phase 1; not word-for-word) follows the teacher's pace. Student text auto-scrolls to keep the current line in view. Students cannot scroll away.
 - Teacher console: play/pause, WPM slider, tap a line to jump, release next passage, end session.
 - Student join: log in with username/password, then enter class code (or auto-join the active class).
-- **Projector view:** same page, large text, no controls. Good for the whole room and for any student without a device.
+- **Projector view:** its own window (Reading screen), large text, no controls; the controls are a separate tabbed window. Good for the whole room and for any student without a device.
 
 **Audio**
 - **Kokoro TTS:** passages are pre-generated on the server GPU, saved as audio plus word timestamps, so highlighting matches exactly. Sub-day mode and "listen again" use this.

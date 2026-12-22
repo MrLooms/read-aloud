@@ -216,8 +216,10 @@
   const pauseOn = () => localStorage.getItem(PAUSE) === 'on';
 
   function consoleHtml() {
-    return '<div class="card" id="checkscard"><h2>Questions</h2><label class="check"><input type="checkbox" id="qauto"' + (autoOn() ? ' checked' : '') + '> Ask questions automatically at their spots</label><label class="check"><input type="checkbox" id="qpause"' + (pauseOn() ? ' checked' : '') + '> Pause the reading when a question goes out</label><div id="qconsole"></div></div>';
+    return '<div class="card" id="checkscard"><h2>Questions</h2><div id="qconsole"></div></div>';
   }
+
+  const settingsHtml = () => '<label class="check"><input type="checkbox" id="qauto"' + (autoOn() ? ' checked' : '') + '> Ask questions automatically at their spots</label><label class="check"><input type="checkbox" id="qpause"' + (pauseOn() ? ' checked' : '') + '> Pause the reading when a question goes out</label>';
 
   function paintConsole(live) {
     const qc = $('#qconsole');
@@ -238,7 +240,7 @@
 
   async function poll() {
     if (!cs || !$('#checkscard')) { stopConsole(); return; }
-    try { const live = await Net.call('apiTeacherLive', cs.classId); if (live.active) { cs.open = live.open; paintConsole(live); } } catch (e) { /* try again */ }
+    try { const live = await Net.call('apiTeacherLive', cs.classId); if (live.active) { cs.open = live.open; paintConsole(live); Live.note('answers', [].concat(...live.open.map(q => q.kind === 'mc' ? Array.from({ length: q.count }, (x, i) => 'm' + q.id + ':' + i) : q.answers.map(a => 'a' + a.id)))); } } catch (e) { /* try again */ }
   }
 
   // When the class reaches the end of a question's paragraph, pause the reading and open it. Several at one spot are asked one after another.
@@ -382,5 +384,5 @@
     },
   };
 
-  window.Checks = { acts: acts, forms: forms, panelHtml: panelHtml, show: show, forgetQuestions: forgetQuestions, mountEditor: mountEditor, consoleHtml: consoleHtml, mountConsole: mountConsole, stopConsole: stopConsole, mountResults: mountResults };
+  window.Checks = { acts: acts, forms: forms, panelHtml: panelHtml, show: show, forgetQuestions: forgetQuestions, mountEditor: mountEditor, consoleHtml: consoleHtml, settingsHtml: settingsHtml, mountConsole: mountConsole, stopConsole: stopConsole, mountResults: mountResults };
 })();

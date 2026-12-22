@@ -47,6 +47,9 @@ try {
   const view = (await call(t1, 'apiTeacherSession', c1.id)).data.result;
   check('the teacher gets the chapter text and the book\'s chapters', view.active && view.text.includes('w99') && view.chapters.length === 3 && view.session.wordCount === 120 && view.session.paused === true, view);
   check('another teacher cannot read my session', (await call(t2, 'apiTeacherSession', c1.id)).status === 404);
+  const again = (await call(t1, 'apiTeacherSession', c1.id, view.key)).data.result;
+  check('the reading screen gets only the clock while nothing has changed', again.same === true && again.text === undefined && again.session.chapter === ch1.id, again);
+  check('and the text when it holds something else', (await call(t1, 'apiTeacherSession', c1.id, 'old|')).data.result.text === view.text);
 
   // --- what students get
   const s1 = (await call(alex, 'apiStudentSession', '')).data.result;

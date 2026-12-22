@@ -267,5 +267,7 @@
   });
 
   Net.onSignedOut = () => viewLogin('You were signed out. Please sign in again.');
-  if (Net.signedIn()) home(); else viewLogin();
+  const where = new URLSearchParams(location.search);
+  if (where.get('screen') === 'reading' && Net.signedIn() && Net.role() === 'teacher') Live.openScreen(where.get('class'));
+  else if (Net.signedIn()) home(); else viewLogin();
 })();

@@ -93,15 +93,18 @@ const API = {
   },
 
   // The teacher's view of the live read: the text, the state, and the chapters of the book to release.
-  apiTeacherSession: (ctx, classId) => {
+  apiTeacherSession: (ctx, classId, have) => {
     const cls = ra.ownClass(ctx, classId);
     const s = activeFor(ctx.db, cls.id);
     if (!s) return { active: false };
+    // the reading screen asks often: it says what it already holds, and only the clock is sent while that has not changed
+    const key = s.getString('chapter') + (s.getBool('audio') ? '|a' : '|');
+    if (text(have) === key) return { active: true, same: true, session: state(s, nowMs()) };
     const chapter = ctx.db.findRecordById('chapters', s.getString('chapter'));
     const book = ctx.db.findRecordById('books', s.getString('book'));
     const chapters = list(ctx.db, 'chapters', 'book = {:b}', { b: book.id }, 'ord').map(c => ({ id: c.id, ord: c.getInt('ord'), title: c.getString('title') }));
     return {
-      active: true, bookId: book.id, className: cls.getString('name'), bookTitle: book.getString('title'), chapterTitle: chapter.getString('title'),
+      active: true, key: key, bookId: book.id, className: cls.getString('name'), bookTitle: book.getString('title'), chapterTitle: chapter.getString('title'),
       text: chapterText(ctx.db, chapter.id), session: state(s, nowMs()), chapters: chapters, visible: visibleIds(s),
       students: list(ctx.db, 'students', 'class = {:c}', { c: cls.id }).length,
       audioInfo: audioLib().playerInfo(ctx.db, chapter.id),

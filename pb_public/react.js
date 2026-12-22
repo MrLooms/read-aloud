@@ -58,7 +58,8 @@
   const spotsOn = () => localStorage.getItem(SHOW) === 'on';
   let con = null;   // { classId, timer, last }
 
-  const consoleHtml = () => '<div class="card" id="reactcard"><h2>Reactions</h2><label class="check"><input type="checkbox" id="rspots"' + (spotsOn() ? ' checked' : '') + '> Show on the text where students reacted</label><div id="rtally"></div></div>';
+  const consoleHtml = () => '<div class="card" id="reactcard"><h2>Reactions</h2><div id="rtally"></div></div>';
+  const spotsHtml = () => '<label class="check"><input type="checkbox" id="rspots"' + (spotsOn() ? ' checked' : '') + '> Show on the text where students reacted</label>';
 
   function paintSpots() {
     const r = marker();
@@ -107,5 +108,5 @@
     },
   };
 
-  window.Reactions = { acts: acts, barHtml: barHtml, show: show, forget: forget, consoleHtml: consoleHtml, mountConsole: mountConsole, stopConsole: stopConsole };
+  window.Reactions = { acts: acts, barHtml: barHtml, show: show, forget: forget, consoleHtml: consoleHtml, spotsHtml: spotsHtml, mountConsole: mountConsole, stopConsole: stopConsole };
 })();

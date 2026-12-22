@@ -5,7 +5,8 @@
 
   /* ---------- reading settings (kept on this device only) ---------- */
 
-  const KEY = 'read-aloud-prefs';
+  // the projector window keeps its own text size and colours
+  const KEY = /[?&]screen=reading/.test(location.search) ? 'read-aloud-screen-prefs' : 'read-aloud-prefs';
   const DEFAULTS = { size: 1.3, font: 'default', spacing: 1.7, letters: 0, theme: 'light', motion: 'auto', hl: 'band', follow: 'line' };
   const FONTS = { default: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', easy: 'Verdana, "Trebuchet MS", Tahoma, sans-serif', serif: 'Georgia, "Times New Roman", serif' };
   const THEMES = {
@@ -127,12 +128,14 @@
 
     function scrollTo(line) {
       const s = spans[lineFirst[line]];
-      if (!s) return;
+      if (!s || !s.offsetParent) return;                 // not on view (another tab of the console)
       const r = s.getBoundingClientRect();
       const h = window.innerHeight;
+      const bar = document.querySelector('.consolebar');
+      const under = bar ? bar.offsetHeight : 0;            // the console's controls stay at the top
       // keep the line in the upper-middle of the screen; only move when it has drifted out of the comfortable band
-      if (r.top > h * 0.18 && r.bottom < h * 0.7) return;
-      const y = window.scrollY + r.top - h * 0.33;
+      if (r.top > Math.max(h * 0.18, under + 10) && r.bottom < Math.max(h * 0.7, under + 120)) return;
+      const y = window.scrollY + r.top - Math.max(h * 0.33, under + 30);
       programmatic = Date.now();
       window.scrollTo({ top: Math.max(0, y), behavior: reduced() ? 'auto' : 'smooth' });
     }
