@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Read-Aloud: student view mockups</title>
+<style>
+:root{--bg:#fbfaf6;--ink:#1d2433;--muted:#5b6477;--line:#d9d6cb;--card:#fff;--accent:#1f5fbf;--warn:#fff4d6}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,"Segoe UI",sans-serif;display:flex;flex-direction:column}
+button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:7px 12px;cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.demo{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px;background:#2b3142;color:#fff;font-size:14px}
+.demo button{font-size:14px;padding:4px 10px}
+.demo .sp{flex:1}
+.top{display:flex;justify-content:space-between;padding:6px 16px;border-bottom:1px solid var(--line);color:var(--muted);font-size:14px}
+main{overflow:hidden;flex:1;min-height:0;display:flex;gap:12px;padding:12px}
+.left{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.reader{flex:1;min-height:0;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:20px 34px;font-size:21px;line-height:1.75}
+.reader p{max-width:34em;margin:0 auto 14px}
+.w{border-radius:4px}
+.w.now{background:#ffe58a}
+.paused{display:none;background:var(--warn);border-radius:10px;padding:8px 14px;text-align:center}
+body.stopped .paused{display:block}
+aside{width:390px;display:flex;flex-direction:column;gap:8px;min-height:0}
+.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
+.q{border:2px solid var(--accent);animation:in .35s ease-out}
+@keyframes in{from{transform:translateX(30px);opacity:0}}
+.tag{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--accent)}
+textarea{width:100%;font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px;resize:none;margin:6px 0}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.react button{font-size:22px;padding:4px 10px}
+.grow{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.note{font-size:15px}
+.note small{display:block;color:var(--muted)}
+.muted{color:var(--muted);font-size:14px}
+canvas{width:100%;height:230px;border:1px dashed #9aa0ae;border-radius:8px;background:#fff;touch-action:none;cursor:crosshair}
+.tabs{display:flex;gap:4px}
+.tabs button{flex:1}
+.dot{display:inline-block;background:#d9480f;color:#fff;border-radius:99px;font-size:12px;padding:0 7px;margin-left:4px}
+.rail{width:74px;display:flex;flex-direction:column;gap:8px;align-items:stretch}
+.rail button{font-size:22px;padding:8px 0}
+.rail button span:not(.dot){display:block;font-size:11px}
+.drawer{width:350px}
+.hide{display:none!important}
+@media (max-width:760px){main{flex-direction:column}aside,.drawer{width:100%;max-height:48%}.rail{width:100%;flex-direction:row}.rail button{flex:1}.reader{padding:14px;font-size:18px}}
+</style>
+</head>
+<body>
+<div class="demo">
+  <b>Mockup</b>
+  <button data-v="a">A: Side panel</button>
+  <button data-v="b">B: Tabs</button>
+  <button data-v="c">C: Wide reading + drawer</button>
+  <span class="sp"></span>
+  <button id="ask">Teacher: send a question</button>
+  <button id="stop">Teacher: stop and think</button>
+</div>
+<div class="top"><span>Chapter 3 · The Lighthouse Road (made-up text)</span><span id="status">Reading</span></div>
+<main>
+  <div class="left">
+    <div class="paused">⏸ Your teacher paused the reading. Take a minute to think.</div>
+    <div class="reader" id="reader"></div>
+    <div class="box row react" id="underReact"></div>
+  </div>
+  <div id="side" style="display:contents"></div>
+</main>
+<script>
+const text = [
+ "The road to the lighthouse had disappeared under water sometime before dawn. Mara stood at the top of the hill with her brother's boots in her hand and tried to remember where the fence posts used to be.",
+ "\"If we wait for the tide,\" said Theo, \"we lose the whole morning.\" He did not look at her when he said it. He was watching the lamp room, where no light had shown for two nights.",
+ "Grandpa had always said the sea kept its own calendar. Mara had thought it was just one of those things old people say. Now she wondered what else she had not been listening to.",
+ "A gull landed on the last dry post, considered them both, and flew off toward the tower. Theo took the boots from her and started to lace them."
+];
+const reader = document.getElementById('reader');
+text.forEach(t => { const p = document.createElement('p'); t.split(' ').forEach(w => { const s = document.createElement('span'); s.className = 'w'; s.textContent = w; p.append(s, ' '); }); reader.append(p); });
+const words = [...reader.querySelectorAll('.w')];
+let at = 0, view = 'a', tab = 'talk', drawer = null, question = false, answered = false, notes = [['My question', 'Why has nobody gone to check on the light before now?']];
+setInterval(() => {
+  if (document.body.classList.contains('stopped')) return;
+  words[at] && words[at].classList.remove('now');
+  at = (at + 1) % words.length;
+  words[at].classList.add('now');
+}, 340);
+
+const react = '<span class="muted">React:</span><button title="Surprised">😮</button><button title="Funny">😂</button><button title="Sad">😢</button><button title="I wonder">🤔</button><button title="Love it">❤️</button><button title="I\'m lost">🙋</button>';
+const qCard = () => !question ? '' : answered
+  ? '<div class="box"><span class="tag">Answer sent ✓</span></div>'
+  : '<div class="box q"><span class="tag">Question</span><div><b>Why do you think Theo will not look at Mara?</b></div><textarea rows="3" placeholder="Type your answer. The reading keeps going."></textarea><div class="row"><button class="primary" data-do="answer">Send</button><button data-do="later">Later</button></div></div>';
+const noteList = () => '<div class="grow">' + notes.map(n => '<div class="box note"><small>' + n[0] + '</small>' + n[1] + '</div>').join('') + '</div>';
+const compose = () => '<div class="box"><textarea id="say" rows="2" placeholder="A question or comment for discussion"></textarea><div class="row"><button class="primary" data-do="question">Ask</button><button data-do="comment">Comment</button><span class="muted">Only your teacher sees it.</span></div></div>';
+const sketch = () => '<div class="box"><div class="row" style="justify-content:space-between;margin-bottom:6px"><b>Sketch what you picture</b><span><button data-do="clear">Clear</button> <button class="primary" data-do="sendsketch">Send</button></span></div><canvas width="700" height="460"></canvas></div>';
+
+const underReact = document.getElementById('underReact'), side = document.getElementById('side');
+function render() {
+  document.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === view));
+  underReact.classList.toggle('hide', view !== 'b');
+  underReact.innerHTML = react;
+  if (view === 'a') {
+    side.innerHTML = '<aside>' + qCard() + (drawer === 'sketch' ? sketch() : noteList() + (question && !answered ? '<button data-do="later">💬 Write a question or comment (puts the question aside)</button>' : compose())) +
+      '<button data-do="togglesketch">' + (drawer === 'sketch' ? '← Back to my notes' : '✏️ Sketch') + '</button><div class="box row react">' + react + '</div></aside>';
+  } else if (view === 'b') {
+    const t = (id, label) => '<button data-tab="' + id + '" class="' + (tab === id ? 'on' : '') + '">' + label + '</button>';
+    side.innerHTML = '<aside><div class="tabs">' + t('q', 'Questions' + (question && !answered ? '<span class="dot">1</span>' : '')) + t('talk', '💬 Discuss') + t('draw', '✏️ Sketch') + '</div>' +
+      (tab === 'q' ? (qCard() || '<div class="box muted">No questions yet. They show up here.</div>') : tab === 'talk' ? noteList() + compose() : sketch()) + '</aside>';
+  } else {
+    const r = (id, icon, label) => '<button data-open="' + id + '" class="' + (drawer === id ? 'on' : '') + '">' + icon + '<span>' + label + '</span></button>';
+    const inner = drawer === 'q' ? (qCard() || '<div class="box muted">No questions yet.</div>') : drawer === 'talk' ? noteList() + compose() : drawer === 'sketch' ? sketch() : drawer === 'react' ? '<div class="box row react">' + react + '</div>' : '';
+    side.innerHTML = (inner ? '<aside class="drawer"><button data-open="' + drawer + '">Close ✕</button>' + inner + '</aside>' : '') +
+      '<div class="rail">' + r('q', question && !answered ? '❓<span class="dot">1</span>' : '❓', 'Question') + r('talk', '💬', 'Discuss') + r('sketch', '✏️', 'Sketch') + r('react', '🙂', 'React') + '</div>';
+  }
+  const c = side.querySelector('canvas');
+  if (c) {
+    const g = c.getContext('2d'); g.lineWidth = 4; g.lineCap = 'round'; let down = false;
+    const xy = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height]; };
+    c.onpointerdown = e => { down = true; g.beginPath(); g.moveTo(...xy(e)); };
+    c.onpointermove = e => { if (down) { g.lineTo(...xy(e)); g.stroke(); } };
+    c.onpointerup = c.onpointerleave = () => { down = false; };
+  }
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const d = b.dataset;
+  if (d.v) { view = d.v; drawer = null; tab = 'talk'; }
+  else if (d.tab) tab = d.tab;
+  else if (d.open) drawer = drawer === d.open ? null : d.open;
+  else if (b.id === 'ask') { question = true; answered = false; if (view === 'c') drawer = 'q'; }
+  else if (b.id === 'stop') { const on = document.body.classList.toggle('stopped'); b.classList.toggle('on', on); b.textContent = on ? 'Teacher: keep reading' : 'Teacher: stop and think'; document.getElementById('status').textContent = on ? 'Paused' : 'Reading'; return; }
+  else if (d.do === 'answer') answered = true;
+  else if (d.do === 'later') { if (view === 'a') question = false; else if (view === 'c') drawer = null; else if (view === 'b') tab = 'talk'; return render(); }
+  else if (d.do === 'togglesketch') drawer = drawer === 'sketch' ? null : 'sketch';
+  else if (d.do === 'question' || d.do === 'comment') { const v = document.getElementById('say').value.trim(); if (!v) return; notes.push([d.do === 'question' ? 'My question' : 'My comment', v.replace(/</g, '&lt;')]); }
+  else if (d.do === 'clear') { const c = side.querySelector('canvas'); c.getContext('2d').clearRect(0, 0, c.width, c.height); return; }
+  else if (d.do === 'sendsketch') { b.textContent = 'Sent ✓'; return; }
+  else return;
+  render();
+});
+render();
+</script>
+</body>
+</html>

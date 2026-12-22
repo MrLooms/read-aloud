@@ -87,7 +87,7 @@ label.inline { display: inline; margin: 0 6px 0 0; }
 body.reader-dark { background: #0d0e11; }
 .projbar { position: fixed; top: 10px; right: 10px; z-index: 20; opacity: .35; transition: opacity .2s; display: flex; gap: 8px; }
 .projbar:hover, .projbar:focus-within { opacity: 1; }
-body.projector .topbar, body.projector .consolebar, body.projector .prefs, body.projector #liveconsole > h1, body.projector #liveconsole > p, body.projector .skip { display: none; }
+body.projector .sidepanel, body.projector .topbar, body.projector .consolebar, body.projector .prefs, body.projector #liveconsole > h1, body.projector #liveconsole > p, body.projector .skip { display: none; }
 body.projector .page { max-width: none; padding: 0; }
 body.projector .reader { border: none; border-radius: 0; min-height: 100vh; }
 body.projector .rtext { max-width: 38em; font-size: calc(var(--rsize) * 1.5); }
@@ -107,8 +107,24 @@ body.projector .rtext { max-width: 38em; font-size: calc(var(--rsize) * 1.5); }
 /* checkpoints */
 .pulsebar { margin: 6px 0; gap: 6px; }
 .pulsebar button.on { background: #1d2433; color: #fff; }
-.qsheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 55; display: flex; justify-content: center; padding: 0 8px 8px; pointer-events: none; }
-.qcard { pointer-events: auto; background: #fff; color: #1d2433; border: 3px solid #2a5bd7; border-radius: 14px; box-shadow: 0 -6px 28px rgba(0,0,0,.3); padding: 14px 18px 16px; max-width: 42rem; width: 100%; max-height: 70vh; overflow: auto; }
+.page.wide.live { max-width: 1400px; }
+.livecols { display: flex; align-items: flex-start; gap: 14px; }
+.livemain { flex: 1; min-width: 0; }
+.sidepanel { flex: none; width: 360px; position: sticky; top: 8px; max-height: calc(100vh - 16px); overflow: auto; }
+.sidetabs { display: flex; gap: 4px; margin-bottom: 8px; }
+.sidetab { flex: 1; text-align: center; padding: 7px; border-radius: 10px; font-weight: 600; background: #1d2433; color: #fff; }
+.badge { display: inline-block; background: #d9480f; border-radius: 99px; font-size: .8rem; padding: 0 8px; margin-left: 4px; }
+.qstack { display: grid; gap: 8px; }
+.qempty { background: #fff; color: #5b6477; border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin: 0; }
+.qcard { background: #fff; color: #1d2433; border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
+.qcard.todo { border: 3px solid #2a5bd7; }
+.qcard .muted { color: #5b6477; margin: 0; }
+.qcard .qprompt.small { font-size: 1rem; }
+.qcard .qmsg:empty { display: none; }
+@media (max-width: 800px) {
+  .livecols { flex-direction: column; align-items: stretch; }
+  .sidepanel { width: auto; bottom: 0; top: auto; max-height: 45vh; }
+}
 .qprompt { font-size: 1.25rem; line-height: 1.4; margin: .2em 0 .7em; font-weight: 600; }
 .qopts { display: grid; gap: 8px; }
 .qopt { text-align: left; background: #f3f5fb; color: #1d2433; border: 2px solid #c7cfe3; font-size: 1.1rem; }

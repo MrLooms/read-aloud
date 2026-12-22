@@ -64,7 +64,7 @@ function point(db, s, chapter, text_) {
   s.set('startWord', 0);
   s.set('startedAt', nowMs());
   s.set('paused', true);
-  s.set('checkpoint', '');
+  s.set('asked', '[]');
   // keep following the audiobook into the next chapter if it has one
   const info = s.getBool('audio') ? audioLib().playerInfo(db, chapter.id) : null;
   s.set('audio', !!info);
@@ -194,7 +194,7 @@ const API = {
       return c ? { id: c.id, title: c.getString('title') } : null;
     }).filter(Boolean) };
     const open = require(`${__hooks}/check_lib.js`).openFor(ctx.db, s, me);
-    if (open) out.question = open;
+    out.questions = open;
     if (s.getBool('audio') && text(haveAudio) !== chapterId) out.audioInfo = audioLib().playerInfo(ctx.db, chapterId);
     if (text(haveChapter) !== chapterId) {
       const chapter = ctx.db.findRecordById('chapters', chapterId);

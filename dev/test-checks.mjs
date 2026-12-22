@@ -85,16 +85,16 @@ try {
 
   await call(t1, 'apiTeacherStartSession', c1.id, ch1.id);
   const s0 = (await call(alex, 'apiStudentSession', '', '')).data.result;
-  check('no question is open at first', s0.question === undefined);
+  check('no question is open at first', s0.questions.length === 0);
   check('students cannot open a question', [401, 403].includes((await call(alex, 'apiTeacherAsk', c1.id, q1.id)).status));
   check('another teacher cannot open a question in my class', (await call(t2, 'apiTeacherAsk', c1.id, q1.id)).status === 404);
   check('a question from another chapter cannot be opened', (await call(t1, 'apiTeacherAsk', c1.id, (await call(t1, 'apiTeacherQuestionSave', book.id, ch2.id, short)).data.result.id)).status === 404);
 
   // --- a multiple choice question
-  check('the teacher opens a question', (await call(t1, 'apiTeacherAsk', c1.id, q1.id)).data.result.open === q1.id);
+  check('the teacher opens a question', (await call(t1, 'apiTeacherAsk', c1.id, q1.id)).data.result.open.join() === q1.id);
   const s1 = (await call(alex, 'apiStudentSession', 'x', '')).data.result;
-  check('students see the question and its choices', s1.question && s1.question.id === q1.id && s1.question.options.length === 3 && s1.question.mine === null, s1.question);
-  check('students are never sent the right answer', s1.question.answer === undefined && s1.question.correct === undefined && !JSON.stringify(s1).includes('"answer"'), s1.question);
+  check('students see the question and its choices', s1.questions.length === 1 && s1.questions[0].id === q1.id && s1.questions[0].options.length === 3 && s1.questions[0].mine === null, s1.questions);
+  check('students are never sent the right answer', s1.questions[0].answer === undefined && s1.questions[0].correct === undefined && !JSON.stringify(s1).includes('"answer"'), s1.questions);
   check('another class sees nothing', (await call(bea, 'apiStudentSession', '', '')).data.result.active === false);
   check('another class cannot answer it', (await call(bea, 'apiStudentAnswer', q1.id, 0)).status === 409);
   check('a wrong choice number is refused', (await call(alex, 'apiStudentAnswer', q1.id, 7)).status === 400);
@@ -104,14 +104,14 @@ try {
   const a2 = (await call(cam, 'apiStudentAnswer', q1.id, 2)).data.result;
   check('a wrong answer is marked wrong', a2.correct === false, a2);
   const s2 = (await call(alex, 'apiStudentSession', 'x', '')).data.result;
-  check('the student sees their own answer and result on return', s2.question.mine === '0' && s2.question.correct === true, s2.question);
+  check('the student sees their own answer and result on return', s2.questions[0].mine === '0' && s2.questions[0].correct === true, s2.questions);
   const live = (await call(t1, 'apiTeacherLive', c1.id)).data.result;
-  check('the teacher sees the tally', live.open && live.open.count === 2 && live.open.counts.join() === '1,0,1', live.open);
+  check('the teacher sees the tally', live.open.length === 1 && live.open[0].count === 2 && live.open[0].counts.join() === '1,0,1', live.open);
   check('another teacher cannot see my live tally', (await call(t2, 'apiTeacherLive', c1.id)).status === 404);
 
   // --- closing, and a written answer
-  await call(t1, 'apiTeacherAsk', c1.id, '');
-  check('closing hides it from students', (await call(alex, 'apiStudentSession', 'x', '')).data.result.question === undefined);
+  await call(t1, 'apiTeacherAsk', c1.id, q1.id, true);
+  check('closing hides it from students', (await call(alex, 'apiStudentSession', 'x', '')).data.result.questions.length === 0);
   check('a closed question cannot be answered', (await call(cam, 'apiStudentAnswer', q1.id, 0)).status === 409);
   await call(t1, 'apiTeacherAsk', c1.id, q2.id);
   check('an empty written answer is refused', (await call(alex, 'apiStudentAnswer', q2.id, '   ')).status === 400);
@@ -119,7 +119,17 @@ try {
   await call(alex, 'apiStudentAnswer', q2.id, 'She is nervous.');
   await call(alex, 'apiStudentAnswer', q2.id, 'She is nervous about the wind.');
   const live2 = (await call(t1, 'apiTeacherLive', c1.id)).data.result;
-  check('a written answer can be changed while open (one per student)', live2.open.count === 1 && live2.open.answers[0].name === 'Alex W.' && /wind/.test(live2.open.answers[0].answer), live2.open);
+  check('a written answer can be changed while open (one per student)', live2.open[0].count === 1 && live2.open[0].answers[0].name === 'Alex W.' && /wind/.test(live2.open[0].answers[0].answer), live2.open);
+
+  // --- a second question leaves the first one waiting
+  await call(t1, 'apiTeacherAsk', c1.id, q1.id);
+  const two = (await call(alex, 'apiStudentSession', 'x', '')).data.result.questions;
+  check('a new question does not take away the earlier one', two.map(q => q.id).join() === [q2.id, q1.id].join() && two[0].mine === 'She is nervous about the wind.', two);
+  check('the earlier one can still be answered', (await call(alex, 'apiStudentAnswer', q2.id, 'She is nervous about the wind.')).status === 200);
+  check('the teacher sees both, newest first', (await call(t1, 'apiTeacherLive', c1.id)).data.result.open.map(q => q.id).join() === [q1.id, q2.id].join());
+  await call(t1, 'apiTeacherAsk', c1.id, '', true);
+  check('the teacher can close them all', (await call(alex, 'apiStudentSession', 'x', '')).data.result.questions.length === 0);
+  await call(t1, 'apiTeacherAsk', c1.id, q2.id);
 
   // --- pulse
   check('an unknown pulse is refused', (await call(alex, 'apiStudentPulse', 'angry')).status === 400);
@@ -144,7 +154,7 @@ try {
   // --- releasing the next chapter closes the question
   await call(t1, 'apiTeacherAsk', c1.id, q2.id);
   await call(t1, 'apiTeacherSessionControl', c1.id, 'release', ch2.id, true);
-  check('releasing a chapter closes the open question', (await call(alex, 'apiStudentSession', '', '')).data.result.question === undefined);
+  check('releasing a chapter closes the open question', (await call(alex, 'apiStudentSession', '', '')).data.result.questions.length === 0);
 
   // --- AI drafts
   const ai = await call(t1, 'apiTeacherAiQuestions', book.id, ch1.id);

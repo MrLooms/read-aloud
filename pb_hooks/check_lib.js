@@ -46,17 +46,22 @@ function studentView(rec) {
   return { id: rec.id, kind: rec.getString('kind'), prompt: rec.getString('prompt'), options: optionsOf(rec) };
 }
 
-// Used by live_lib: the question open to a student, and whether they already answered it.
+
+// The questions open to students right now, oldest first. They all stay answerable until the teacher closes them or releases another chapter.
+const MAX_OPEN = 20;
+const openIds = s => { try { const a = JSON.parse(s.getString('asked') || '[]'); return Array.isArray(a) ? a.map(String) : []; } catch (e) { return []; } };
+
+// Used by live_lib: the open questions as one student sees them, with their own answers.
 function openFor(db, s, me) {
-  const id = s.getString('checkpoint');
-  if (!id) return null;
-  const rec = find(db, 'checkpoints', 'id = {:id} && chapter = {:c}', { id: id, c: s.getString('chapter') });
-  if (!rec) return null;
-  const mine = find(db, 'responses', 'checkpoint = {:c} && student = {:s}', { c: rec.id, s: me.id });
-  const v = studentView(rec);
-  v.mine = mine ? mine.getString('answer') : null;
-  if (mine && rec.getString('kind') === 'mc') { v.correct = mine.getBool('correct'); v.answer = rec.getInt('answer'); }
-  return v;
+  return openIds(s).map(id => {
+    const rec = find(db, 'checkpoints', 'id = {:id} && chapter = {:c}', { id: id, c: s.getString('chapter') });
+    if (!rec) return null;
+    const mine = find(db, 'responses', 'checkpoint = {:c} && student = {:s}', { c: rec.id, s: me.id });
+    const v = studentView(rec);
+    v.mine = mine ? mine.getString('answer') : null;
+    if (mine && rec.getString('kind') === 'mc') { v.correct = mine.getBool('correct'); v.answer = rec.getInt('answer'); }
+    return v;
+  }).filter(Boolean);
 }
 
 function cleanOptions(kind, optionsIn, answerIn) {
@@ -255,22 +260,25 @@ const API = {
 
   /* ----- teacher: live ----- */
 
-  // Open a question to the class (id) or close the open one ('').
-  apiTeacherAsk: (ctx, classId, id) => {
+  // Open a question to the class. With close true, take that one away again ('' with close takes them all away).
+  apiTeacherAsk: (ctx, classId, id, close) => {
     const cls = ra.ownClass(ctx, classId);
     const s = activeFor(ctx.db, cls.id);
     if (!s) fail('There is no live read for this class.', 404);
-    if (text(id)) {
+    let ids = openIds(s).filter(x => x !== text(id));
+    if (close) { if (!text(id)) ids = []; }
+    else {
       const rec = find(ctx.db, 'checkpoints', 'id = {:id} && chapter = {:c}', { id: text(id), c: s.getString('chapter') });
       if (!rec) fail('That question is not for the chapter being read.', 404);
-      s.set('checkpoint', rec.id);
-    } else s.set('checkpoint', '');
+      ids.push(rec.id);
+    }
+    s.set('asked', JSON.stringify(ids.slice(-MAX_OPEN)));
     s.set('rev', s.getInt('rev') + 1);
     ctx.db.save(s);
-    return { open: s.getString('checkpoint') };
+    return { open: openIds(s) };
   },
 
-  // What the console polls: the open question's tally and the pulse board.
+  // What the console polls: the tally for each open question (newest first) and the pulse board.
   apiTeacherLive: (ctx, classId) => {
     const cls = ra.ownClass(ctx, classId);
     const s = activeFor(ctx.db, cls.id);
@@ -278,23 +286,21 @@ const API = {
     const students = list(ctx.db, 'students', 'class = {:c}', { c: cls.id }, 'name');
     const names = {};
     students.forEach(st => { names[st.id] = st.getString('name'); });
-    const out = { active: true, open: null, pulse: {}, pulseNames: {}, total: students.length };
-    const id = s.getString('checkpoint');
-    if (id) {
+    const out = { active: true, open: [], pulse: {}, pulseNames: {}, total: students.length };
+    openIds(s).reverse().forEach(id => {
       const rec = find(ctx.db, 'checkpoints', 'id = {:id}', { id: id });
-      if (rec) {
-        const rows = list(ctx.db, 'responses', 'checkpoint = {:c} && class = {:k}', { c: rec.id, k: cls.id }, 'created');
-        const v = teacherView(rec);
-        v.count = rows.length;
-        v.counts = v.options.map(() => 0);
-        v.answers = [];
-        rows.forEach(r => {
-          if (v.kind === 'mc') { const i = Number(r.getString('answer')); if (i >= 0 && i < v.counts.length) v.counts[i]++; }
-          else v.answers.push({ id: r.id, name: names[r.getString('student')] || '?', answer: r.getString('answer'), mark: r.getString('mark'), note: r.getString('note'), markBy: r.getString('markBy') });
-        });
-        out.open = v;
-      }
-    }
+      if (!rec) return;
+      const rows = list(ctx.db, 'responses', 'checkpoint = {:c} && class = {:k}', { c: rec.id, k: cls.id }, 'created');
+      const v = teacherView(rec);
+      v.count = rows.length;
+      v.counts = v.options.map(() => 0);
+      v.answers = [];
+      rows.forEach(r => {
+        if (v.kind === 'mc') { const i = Number(r.getString('answer')); if (i >= 0 && i < v.counts.length) v.counts[i]++; }
+        else v.answers.push({ id: r.id, name: names[r.getString('student')] || '?', answer: r.getString('answer'), mark: r.getString('mark'), note: r.getString('note'), markBy: r.getString('markBy') });
+      });
+      out.open.push(v);
+    });
     const since = Math.max(s.getFloat('pulseSince'), nowMs() - PULSE_WINDOW);
     PULSES.forEach(k => { out.pulse[k] = 0; out.pulseNames[k] = []; });
     list(ctx.db, 'pulses', 'class = {:c} && ts >= {:t}', { c: cls.id, t: since }).forEach(p => {
@@ -345,7 +351,7 @@ const API = {
   apiStudentAnswer: (ctx, id, answer) => {
     const me = ra.currentStudent(ctx);
     const s = activeFor(ctx.db, me.section);
-    if (!s || s.getString('checkpoint') !== text(id)) fail('That question is closed.', 409);
+    if (!s || openIds(s).indexOf(text(id)) < 0) fail('That question is closed.', 409);
     const rec = find(ctx.db, 'checkpoints', 'id = {:id}', { id: text(id) });
     if (!rec) fail('That question is closed.', 409);
     const kind = rec.getString('kind');

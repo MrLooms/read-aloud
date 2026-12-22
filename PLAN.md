@@ -210,6 +210,32 @@ None blocking. Phase 6 needs an audio-sidecar decision, see section 3 addendum.
 - **Server health:** the Skyfray notes say the server had random restarts, bad downloads and a memory-test warning. Before installing anything new on it: MemTest86 four clean passes, a fresh backup, install outside class time. Same rules as `voice/README.md`.
 - **Headphones:** each student's Chromebook plays the passage audio itself, synced to the session clock (drift correction by nudging playback rate or seeking when off by more than ~150 ms). Room speakers become optional. Audio is fetched per passage and cached in the browser, so 30 devices do not stream live.
 
+## 13. Student screen redesign (piece 1 built)
+
+Chosen from dev/mockups/student-views.html: layout B (tabs beside the text, reactions under it).
+
+Decided:
+- Questions no longer pause the reading. It pauses only when the teacher says so. "Later" keeps the question waiting.
+- Comments go only to the teacher, who can put chosen ones on screen for discussion. One Send button (no Ask/Comment split).
+- Reactions are tallied for the teacher. No hand-up emoji. A tap highlights the button, starts a cooldown, and leaves the emoji at that spot in the student's own text. The teacher can switch on a view of where everyone reacted.
+- Sketch: eraser, colours, fill, basic shapes, larger pad option. A sent sketch is saved as a picture under the pad; the student can start another or reopen a sent one.
+- Track leaving the page or switching tabs or windows: how often and for how long.
+
+Build order:
+1. New layout; questions do not pause; Later. **BUILT** (the Discuss and Sketch tabs appear with their pieces; sent questions stay open until the teacher closes them or releases another chapter).
+2. Discuss: Send box, teacher inbox, show for discussion.
+3. Reactions: cooldown, markers in the text, teacher tally and overlay (replaces the pulse check).
+4. Sketch pad and teacher gallery.
+5. Away tracking.
+6. Tablet as sketch pad.
+
+Also decided:
+- Discussion picks show on the projector and students' screens, without names. Each comment is tagged with the line being read when it was sent.
+- Reactions: 30 second cooldown. They replace the pulse check, with a "confused" face added. The teacher's view shows names on hover and is never projected.
+- Sketches: reopening updates the old picture; there is an undo button. Kept 60 days. The teacher can show one to the class without the name.
+- Away tracking: only during live reading, gaps under 3 seconds ignored, and students are told it is tracked.
+- Tablets are school tablets used with styluses.
+
 ## 12. Parked: ELL support (revisit after pilot)
 
 Kept so nothing is lost. None of this is built until you say so.

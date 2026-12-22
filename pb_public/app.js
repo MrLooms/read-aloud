@@ -5,7 +5,7 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const $ = (sel, root) => (root || app).querySelector(sel);
   const val = sel => ($(sel) ? $(sel).value : '');
-  const page = (html, narrow) => { if (window.Words) Words.close(); if (window.Checks) { Checks.closeSheet(); Checks.stopConsole(); } app.innerHTML = '<div class="page' + (narrow ? ' narrow' : '') + '">' + html + '</div>'; };
+  const page = (html, narrow) => { if (window.Words) Words.close(); if (window.Checks) { Checks.stopConsole(); } app.innerHTML = '<div class="page' + (narrow ? ' narrow' : '') + '">' + html + '</div>'; };
   const err = msg => '<div class="error" role="alert">' + esc(msg) + '</div>';
   const showError = (e, where) => { const box = $(where || '#msg'); if (box) box.innerHTML = err(e.message || 'Something went wrong.'); };
   const busy = async (btn, fn) => {

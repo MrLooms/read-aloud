@@ -153,8 +153,9 @@
       '<h1>' + esc(title) + '</h1><p class="muted">' + esc(bookTitle) + ' &middot; Tap a word to see what it means.</p>' +
       '<div class="row space livebar"><span id="livestate" class="livestate" aria-live="polite"></span><span id="aud"></span><span id="liveconn"></span><button class="secondary small" data-act="wordsopen">My words</button>' +
         (isKept ? '<button data-act="livenow">Back to the live reading</button>' : '<span id="keptslot"></span>') + '</div>' +
-      (isKept || !window.Checks ? '' : Checks.pulseBar()) + Reader.prefsHtml() + '<div id="rbox"></div>');
-    document.querySelector('.page').classList.add('wide');
+      Reader.prefsHtml() + '<div class="livecols"><div class="livemain"><div id="rbox"></div>' + (isKept || !window.Checks ? '' : Checks.pulseBar()) + '</div>' + (window.Checks ? Checks.panelHtml() : '') + '</div>');
+    document.querySelector('.page').classList.add('wide', 'live');
+    if (window.Checks) Checks.show(st && st.questions);
     Reader.mount($('#rbox'), { text: text, tappable: tappable || [], onWord: window.Words ? Words.tap : null, clock: isKept ? null : Reader.clockFor(() => st, () => offset, () => audioInfo && audioInfo.times) });
     if (engine) engine.setMuted(isKept || soundMuted);
     paintKept(); paintState(); paintAudio();
@@ -203,11 +204,11 @@
       failures = 0;
       const conn = $('#liveconn'); if (conn) conn.textContent = '';
       if (!r.active) {
-        if (window.Checks) Checks.closeSheet();
+        if (window.Checks) Checks.forgetQuestions();
         if (mode !== 'home') { mode = 'home'; have = ''; haveAudio = ''; audioInfo = null; st = null; stopSound(); Reader.unmount(); on = false; return RA.home(); }
       } else {
-        st = r.session; offset = st.now - (t0 + t1) / 2; kept = r.visible || [];
-        if (window.Checks) { if (r.text !== undefined) Checks.resetPulse(); Checks.show(r.question || null); }
+        st = r.session; st.questions = r.questions || []; offset = st.now - (t0 + t1) / 2; kept = r.visible || [];
+        if (window.Checks) { if (r.text !== undefined) { Checks.resetPulse(); Checks.forgetQuestions(); } Checks.show(st.questions); }
         if (r.text !== undefined) { audioInfo = null; haveAudio = ''; }
         if (r.audioInfo !== undefined) { audioInfo = r.audioInfo; haveAudio = st.chapter; if (engine) engine.setInfo(audioInfo); }
         if (r.text !== undefined) { have = st.chapter; liveTitle = r.title; liveBook = r.bookTitle; liveText = r.text; liveTap = r.tappable; if (mode !== 'kept') { mode = 'read'; readerPage(liveTitle, liveBook, liveText, false, liveTap); } }
