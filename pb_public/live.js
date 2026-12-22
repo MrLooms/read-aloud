@@ -217,7 +217,7 @@
         Reactions.forget();
         if (mode !== 'home') { mode = 'home'; have = ''; haveAudio = ''; audioInfo = null; st = null; stopSound(); Reader.unmount(); on = false; return RA.home(); }
       } else {
-        st = r.session; st.questions = r.questions || []; st.discuss = r.discuss; st.react = r.react; st.sketch = r.sketch; offset = st.now - (t0 + t1) / 2; kept = r.visible || [];
+        st = r.session; st.questions = r.questions || []; st.discuss = r.discuss; st.react = r.react; st.sketch = r.sketch; if (st.sketch) st.sketch.pad = r.pad; offset = st.now - (t0 + t1) / 2; kept = r.visible || [];
         if (window.Checks) { if (r.text !== undefined) { Checks.forgetQuestions(); Reactions.forget(); } Checks.show(st.questions); }
         Discuss.show(st.discuss);
         Reactions.show(st.react);

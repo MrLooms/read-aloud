@@ -147,6 +147,15 @@ body.projector #liveconsole > :not(#rbox) { display: none; }
 .kpad.kbig { position: fixed; inset: 0; z-index: 55; overflow: auto; border-radius: 0; align-content: start; justify-items: center; }
 .kpad.kbig canvas { max-width: calc((100vh - 230px) * 4 / 3); min-width: 320px; }
 .sidepanel:has(.kbig) { z-index: 55; }
+.ktablet { display: grid; gap: 4px; }
+.kcode { font: 700 2rem/1.2 ui-monospace, Consolas, monospace; letter-spacing: .2em; text-align: center; margin: 0; }
+body.padpage { margin: 0; padding: 8px; }
+.padjoin { max-width: 26rem; margin: 6vh auto; }
+.padjoin .error:empty { display: none; }
+.padjoin input { border: 2px solid #c7cfe3; border-radius: 10px; padding: 8px; width: 100%; font: 700 2rem ui-monospace, Consolas, monospace; letter-spacing: .2em; text-align: center; text-transform: uppercase; }
+.padpage .kpad { justify-items: center; }
+.padpage .kpad canvas { max-width: calc((100vh - 240px) * 4 / 3); min-width: 300px; }
+.padpage .kpad [data-k=big] { display: none; }
 .kmine { display: flex; flex-wrap: wrap; gap: 6px; }
 .kmine .muted { width: 100%; }
 .kthumb { padding: 0; min-width: 0; background: #fff; border: 2px solid #c7cfe3; border-radius: 8px; overflow: hidden; }

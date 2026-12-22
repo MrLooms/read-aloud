@@ -113,6 +113,10 @@ On a class page, **Reading together**: choose a book and chapter, **Start readin
 
 Students have a **Sketch** tab beside the text: pen, eraser, fill, line, box, circle, ten colours, three line sizes, undo, and **Bigger** to fill the screen. **Send** puts the picture under the pad; they can start another, or tap a sent one to change it and send it again (up to 20 new ones each reading). Your **Sketches** card in the reading console shows them with names (tap to enlarge). **Show to class** puts one on the projector and students' screens without the name; if its student changes it, it comes off until you show it again. The class page lists all of them. They are deleted 60 days after they were last sent, and none is sent to the AI.
 
+### A tablet as the sketch pad
+
+On the computer a student opens **Sketch** and presses **Use a tablet**. On the tablet they go to `read.learningwithloomer.ca/pad` (bookmark it or add it to the home screen) and type the six characters. The tablet becomes a drawing pad only: no sign in, no story text. What they send from it appears under the pad on their computer and in your gallery within a few seconds; strokes are not shown live. A code works once and lasts 5 minutes. The link ends when the reading ends, when the student disconnects or signs out, or when they ask for a new code. **Time away** does not watch the tablet.
+
 ## Time away
 
 During a reading the app notes when a student leaves the page (another tab or window, the screen closed, or the tab shut) and when they are back. Absences under 3 seconds are ignored, and students see a line saying you can tell. The **Time away** card in the reading console shows how many times and how long, and who is away now; the class page keeps past readings for 60 days. It cannot see where they went, and it also counts innocent things such as clicking the Chromebook's address bar or clock for more than 3 seconds. Time after a student signs out is not counted.

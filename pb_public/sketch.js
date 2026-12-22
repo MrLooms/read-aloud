@@ -20,6 +20,9 @@
   function fill(el, key, html) { if (!el || el.dataset.key === key) return false; el.dataset.key = key; el.innerHTML = html; return true; }
   const img = (c, alt) => '<img data-pic="' + c.id + '" data-v="' + c.v + '" alt="' + esc(alt) + '">';
   const ownPicture = id => Net.call('apiStudentSketch', id);
+  // how the pad sends; a linked tablet (pad.js) has its own way
+  let io = { save: (id, drawn) => Net.call('apiStudentSketchSave', id, drawn) };
+  const onTablet = () => document.body.classList.contains('padpage');
 
   /* ================= the student ================= */
 
@@ -35,7 +38,7 @@
       '<button type="button" class="ktool" data-k="undo">↶ Undo</button><button type="button" class="ktool" data-k="clear">Clear</button><button type="button" class="ktool" data-k="big">⤢ Bigger</button></div>' +
       '<canvas width="' + W + '" height="' + H + '" aria-label="Drawing pad"></canvas>' +
       '<p class="row"><button type="button" data-k="send">Send</button><button type="button" class="secondary small" data-k="new" hidden>Start a new one</button><span class="muted kstate">Only your teacher sees it.</span></p>' +
-      '<p class="error kmsg" role="alert"></p><div class="kmine"></div>';
+      '<p class="error kmsg" role="alert"></p><div class="kmine"></div>' + (onTablet() ? '' : '<div class="ktablet"></div>');
     const canvas = node.querySelector('canvas'), g = canvas.getContext('2d', { willReadFrequently: true });
     const p = { node: node, canvas: canvas, g: g, tool: 'pen', colour: COLOURS[0][0], size: SIZES[1][0], undo: [], editing: '', dirty: false, sending: false };
     blank(p);
@@ -142,7 +145,7 @@
     pad.sending = true; say('');
     const drawn = pad.canvas.toDataURL('image/png'), was = pad.editing;
     try {
-      const sent = await Net.call('apiStudentSketchSave', was, drawn);
+      const sent = await io.save(was, drawn);
       pictures[sent.id + '@' + sent.v] = drawn;
       data.mine = [sent].concat(data.mine.filter(c => c.id !== sent.id));
       startNew(); paintMine();
@@ -168,6 +171,7 @@
   async function onClick(ev) {
     const b = ev.target.closest('button');
     if (!b) return;
+    if (b.dataset.k === 'tablet' || b.dataset.k === 'untablet') return tablet(b);
     if (b.dataset.tool) pad.tool = b.dataset.tool;
     else if (b.dataset.colour) { pad.colour = b.dataset.colour; if (pad.tool === 'eraser') pad.tool = 'pen'; }
     else if (b.dataset.size) pad.size = Number(b.dataset.size);
@@ -178,6 +182,31 @@
     else if (b.dataset.k === 'new') { if (pad.dirty && !confirm('Leave the changes without sending them?')) return; startNew(); }
     else if (b.dataset.k === 'send') return send();
     paintTools();
+  }
+
+  /* ---------- a tablet as the pad ---------- */
+
+  let code = null;    // { code, until } while waiting for the tablet to type it
+
+  function paintTablet() {
+    const el = pad && pad.node.querySelector('.ktablet');
+    if (!el) return;
+    const linked = data.pad && data.pad.linked;
+    if (linked || (code && Date.now() > code.until)) code = null;
+    fill(el, linked ? 'on' : code ? code.code : 'off', linked
+      ? '<p class="muted">Tablet connected. What you send from it shows up above.</p><p class="row"><button type="button" class="secondary small" data-k="untablet">Disconnect the tablet</button></p>'
+      : code ? '<p class="muted">On the tablet, go to <b>' + esc(location.host) + '/pad</b> and type:</p><p class="kcode">' + esc(code.code) + '</p><p class="muted">The code works once, for 5 minutes.</p>'
+        : '<p class="row"><button type="button" class="secondary small" data-k="tablet">📱 Use a tablet</button></p>');
+  }
+  async function tablet(b) {
+    say('');
+    b.disabled = true;
+    try {
+      if (b.dataset.k === 'tablet') { const r = await Net.call('apiStudentPadCode'); code = { code: r.code, until: Date.now() + r.minutes * 60000 }; }
+      else { await Net.call('apiStudentPadStop'); data.pad = { linked: false }; code = null; }
+    } catch (e) { say(e.message); }
+    b.disabled = false;
+    paintTablet();
   }
 
   function paintMine() {
@@ -199,11 +228,11 @@
     if (!slot) return;
     pad = pad || build();
     slot.appendChild(pad.node);
-    paintTools(); paintMine(); paintShown();
+    paintTools(); paintMine(); paintShown(); paintTablet();
   }
-  function show(d) { data = d || { mine: [], shown: null }; paintMine(); paintShown(); }
+  function show(d) { data = d || { mine: [], shown: null }; paintMine(); paintShown(); paintTablet(); }
   // someone else may use this computer next
-  function reset() { pad = null; data = { mine: [], shown: null }; pictures = {}; penSeen = false; stroke = null; }
+  function reset() { code = null; pad = null; data = { mine: [], shown: null }; pictures = {}; penSeen = false; stroke = null; }
 
   /* ================= the teacher ================= */
 
@@ -266,5 +295,5 @@
     },
   };
 
-  window.Sketch = { acts: acts, shownHtml: shownHtml, paneHtml: paneHtml, mount: mount, show: show, reset: reset, consoleHtml: consoleHtml, mountConsole: mountConsole, stopConsole: stopConsole, mountList: mountList };
+  window.Sketch = { use: way => { io = way; }, acts: acts, shownHtml: shownHtml, paneHtml: paneHtml, mount: mount, show: show, reset: reset, consoleHtml: consoleHtml, mountConsole: mountConsole, stopConsole: stopConsole, mountList: mountList };
 })();

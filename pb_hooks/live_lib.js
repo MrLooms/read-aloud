@@ -55,7 +55,7 @@ function ownChapter(ctx, id) {
   return c;
 }
 
-function endSession(db, s) { require(`${__hooks}/away_lib.js`).endReading(db, s, nowMs()); s.set('active', false); s.set('rev', s.getInt('rev') + 1); db.save(s); }
+function endSession(db, s) { require(`${__hooks}/away_lib.js`).endReading(db, s, nowMs()); require(`${__hooks}/pad_lib.js`).endReading(db, s); s.set('active', false); s.set('rev', s.getInt('rev') + 1); db.save(s); }
 
 function point(db, s, chapter, text_) {
   s.set('chapter', chapter.id);
@@ -198,6 +198,7 @@ const API = {
     out.discuss = require(`${__hooks}/discuss_lib.js`).forStudent(ctx.db, s, me);
     out.react = require(`${__hooks}/react_lib.js`).forStudent(ctx.db, s, me);
     out.sketch = require(`${__hooks}/sketch_lib.js`).forStudent(ctx.db, s, me);
+    out.pad = require(`${__hooks}/pad_lib.js`).forStudent(ctx.db, s, me);
     if (s.getBool('audio') && text(haveAudio) !== chapterId) out.audioInfo = audioLib().playerInfo(ctx.db, chapterId);
     if (text(haveChapter) !== chapterId) {
       const chapter = ctx.db.findRecordById('chapters', chapterId);

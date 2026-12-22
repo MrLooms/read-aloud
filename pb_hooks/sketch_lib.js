@@ -50,29 +50,34 @@ function cleanUp(db, now) {
   return old.length;
 }
 
+// me: { id, section }. s: the reading going on.
+function save(db, me, s, id, data) {
+  const clean = cleanPicture(data);
+  let rec, img;
+  if (text(id)) {
+    rec = find(db, 'sketches', 'id = {:id} && student = {:m}', { id: text(id), m: me.id });
+    if (!rec) fail('No such sketch.', 404);
+    img = imageOf(db, rec.id);
+  } else {
+    if (list(db, 'sketches', 'student = {:m} && session = {:s}', { m: me.id, s: s.id }).length >= MAX_PER_READING) fail('You have sent a lot this reading. Change one you already sent.');
+    rec = new Record(db.findCollectionByNameOrId('sketches'));
+    rec.set('student', me.id);
+  }
+  rec.set('class', me.section); rec.set('session', s.id); rec.set('shown', false); rec.set('ts', Date.now());
+  db.save(rec);
+  if (!img) { img = new Record(db.findCollectionByNameOrId('sketch_images')); img.set('sketch', rec.id); }
+  img.set('data', clean);
+  db.save(img);
+  return brief(rec);
+}
+
 const API = {
   // id '' starts a new one; otherwise the student's own sketch is replaced.
   apiStudentSketchSave: (ctx, id, data) => {
     const me = ra.currentStudent(ctx);
     const s = activeFor(ctx.db, me.section);
     if (!s) fail('There is no reading right now.', 409);
-    const clean = cleanPicture(data);
-    let rec, img;
-    if (text(id)) {
-      rec = find(ctx.db, 'sketches', 'id = {:id} && student = {:m}', { id: text(id), m: me.id });
-      if (!rec) fail('No such sketch.', 404);
-      img = imageOf(ctx.db, rec.id);
-    } else {
-      if (list(ctx.db, 'sketches', 'student = {:m} && session = {:s}', { m: me.id, s: s.id }).length >= MAX_PER_READING) fail('You have sent a lot this reading. Change one you already sent.');
-      rec = new Record(ctx.db.findCollectionByNameOrId('sketches'));
-      rec.set('student', me.id);
-    }
-    rec.set('class', me.section); rec.set('session', s.id); rec.set('shown', false); rec.set('ts', Date.now());
-    ctx.db.save(rec);
-    if (!img) { img = new Record(ctx.db.findCollectionByNameOrId('sketch_images')); img.set('sketch', rec.id); }
-    img.set('data', clean);
-    ctx.db.save(img);
-    return brief(rec);
+    return save(ctx.db, me, s, id, data);
   },
 
   // A student may fetch their own, or the one their teacher has on screen.
@@ -117,4 +122,4 @@ const API = {
   },
 };
 
-module.exports = { API: API, forStudent: forStudent, cleanUp: cleanUp };
+module.exports = { API: API, save: save, forStudent: forStudent, cleanUp: cleanUp };

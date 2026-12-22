@@ -170,7 +170,7 @@
       if (act === 'who') { state.who = b.dataset.who; return viewLogin(); }
       if (act === 'signup') { state.signup = true; return viewSignup(); }
       if (act === 'back') { state.signup = false; return viewLogin(); }
-      if (act === 'signout') { Net.signOut(); state.signup = false; return viewLogin(); }
+      if (act === 'signout') { if (Net.role() === 'student') Net.beacon('apiStudentPadStop'); Net.signOut(); state.signup = false; return viewLogin(); }
       if (act === 'home') return viewTeacher();
       if (act === 'open') return viewClass(id);
       if (act === 'accounts') return viewAccounts();
