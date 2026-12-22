@@ -210,7 +210,7 @@ None blocking. Phase 6 needs an audio-sidecar decision, see section 3 addendum.
 - **Server health:** the Skyfray notes say the server had random restarts, bad downloads and a memory-test warning. Before installing anything new on it: MemTest86 four clean passes, a fresh backup, install outside class time. Same rules as `voice/README.md`.
 - **Headphones:** each student's Chromebook plays the passage audio itself, synced to the session clock (drift correction by nudging playback rate or seeking when off by more than ~150 ms). Room speakers become optional. Audio is fetched per passage and cached in the browser, so 30 devices do not stream live.
 
-## 13. Student screen redesign (piece 1 built)
+## 13. Student screen redesign (pieces 1 and 2 built)
 
 Chosen from dev/mockups/student-views.html: layout B (tabs beside the text, reactions under it).
 
@@ -223,7 +223,7 @@ Decided:
 
 Build order:
 1. New layout; questions do not pause; Later. **BUILT** (the Discuss and Sketch tabs appear with their pieces; sent questions stay open until the teacher closes them or releases another chapter).
-2. Discuss: Send box, teacher inbox, show for discussion.
+2. Discuss: Send box, teacher inbox, show for discussion. **BUILT** (`pb_hooks/discuss_lib.js`, `pb_public/discuss.js`; 500 letters, 40 per student per reading; the class page lists what was sent; the projector view now hides all teacher cards).
 3. Reactions: cooldown, markers in the text, teacher tally and overlay (replaces the pulse check).
 4. Sketch pad and teacher gallery.
 5. Away tracking.

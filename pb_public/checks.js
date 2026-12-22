@@ -10,7 +10,7 @@
   /* ================= the student ================= */
 
   // Questions wait in the panel beside the text; the reading carries on. "later" shrinks one without losing it.
-  let waiting = [], later = {}, drafts = {}, pulseMine = '';
+  let waiting = [], later = {}, drafts = {}, pulseMine = '', tab = 'q';
 
   function pulseBar() {
     return '<div class="pulsebar row" role="group" aria-label="How is it going?"><span class="muted">How is it going?</span>' +
@@ -19,8 +19,10 @@
 
   // the side panel; the live page puts it beside the text
   function panelHtml() {
-    return '<aside id="qpanel" class="sidepanel" aria-label="Questions"><div class="sidetabs"><span class="sidetab on">Questions <span id="qbadge" class="badge" hidden></span></span></div>' +
-      '<div id="qlist" class="qstack" aria-live="polite"></div></aside>';
+    const button = (id, label) => '<button type="button" class="sidetab' + (tab === id ? ' on' : '') + '" data-act="sidetab" data-tab="' + id + '" aria-pressed="' + (tab === id) + '">' + label + '</button>';
+    return '<aside id="qpanel" class="sidepanel" aria-label="Questions and discussion">' + Discuss.shownHtml() +
+      '<div class="sidetabs">' + button('q', 'Questions <span id="qbadge" class="badge" hidden></span>') + button('d', 'Discuss') + '</div>' +
+      '<div id="qlist" class="qstack" aria-live="polite"' + (tab === 'q' ? '' : ' hidden') + '></div><div id="dview"' + (tab === 'd' ? '' : ' hidden') + '>' + Discuss.paneHtml() + '</div></aside>';
   }
 
   function cardBody(q) {
@@ -319,6 +321,11 @@
   /* ================= clicks and forms (app.js calls these) ================= */
 
   const acts = {
+    async sidetab(b) {
+      tab = b.dataset.tab;
+      document.querySelectorAll('.sidetab').forEach(x => { const on = x.dataset.tab === tab; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
+      $('#qlist').hidden = tab !== 'q'; $('#dview').hidden = tab !== 'd';
+    },
     async pulse(b) {
       pulseMine = b.dataset.kind;
       document.querySelectorAll('.pulsebar button').forEach(x => { const on = x.dataset.kind === pulseMine; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
