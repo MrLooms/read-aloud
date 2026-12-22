@@ -119,6 +119,8 @@ Students have a **Sketch** tab beside the text: pen, eraser, fill, line, box, ci
 
 On the computer a student opens **Sketch** and presses **Use a tablet**. On the tablet they go to `read.learningwithloomer.ca/pad` (bookmark it or add it to the home screen) and type the four characters. The tablet becomes a drawing pad only: no sign in, no story text. What they send from it appears under the pad on their computer and in your gallery within a few seconds; strokes are not shown live. A code works once and lasts 5 minutes. The link ends when the reading ends, when the student disconnects or signs out, or when they ask for a new code. **Time away** does not watch the tablet.
 
+**Photo of a paper drawing:** **📷 Photo** on the sketch pad (or the tablet) opens the camera. The student takes the picture, drags a box round the drawing and presses **Use this**; it lands on the pad, where they can draw over it before sending. The first time, the browser asks to allow the camera. If your school blocks camera use on the Chromebooks, the button says the camera is blocked: that is a setting for whoever manages the devices. Photos are stored and deleted like other sketches.
+
 ## Time away
 
 During a reading the app notes when a student leaves the page (another tab or window, the screen closed, or the tab shut) and when they are back. Absences under 3 seconds are ignored, and students see a line saying you can tell. The **Time away** card in the reading console shows how many times and how long, and who is away now; the class page keeps past readings for 60 days. It cannot see where they went, and it also counts innocent things such as clicking the Chromebook's address bar or clock for more than 3 seconds. Time after a student signs out is not counted.

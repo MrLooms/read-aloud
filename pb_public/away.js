@@ -7,7 +7,9 @@
   /* ================= the student ================= */
 
   let live = false, since = 0, told = false, back = 0, timer = null;    // back: seconds to report on return, or null when nothing is owed
-  const gone = () => document.hidden || !document.hasFocus();
+  let excused = false;    // while the browser asks about the camera
+  const gone = () => document.hidden || (!excused && !document.hasFocus());
+  function excuse(on) { excused = !!on; check(); }
   const secondsSince = () => (Date.now() - since) / 1000;
 
   function flush() {
@@ -77,5 +79,5 @@
       all.map(r => '<h3>' + esc(new Date(r.ts).toLocaleString()) + '</h3>' + rows(r.students)).join('') + '</details></div>' : '';
   }
 
-  window.Away = { tick: tick, stop: stop, noticeHtml: noticeHtml, consoleHtml: consoleHtml, mountConsole: mountConsole, stopConsole: stopConsole, mountList: mountList };
+  window.Away = { tick: tick, stop: stop, excuse: excuse, noticeHtml: noticeHtml, consoleHtml: consoleHtml, mountConsole: mountConsole, stopConsole: stopConsole, mountList: mountList };
 })();

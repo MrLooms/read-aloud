@@ -154,7 +154,7 @@ Submission box, teacher inbox with star/group/show-to-class.
 Sidecar setup, Kokoro TTS per passage with timestamps, audio-driven highlight, in-app recording, Whisper alignment of recordings and DRM-free audiobooks, sub mode.
 
 **Phase 7: Sketch and camera**
-Canvas, camera capture, crop, storage and teacher gallery.
+Canvas, camera capture, crop, storage and teacher gallery. **BUILT (Dec 2026):** the canvas and gallery (section 13), and **📷 Photo** on the sketch pad and tablet pad: camera, drag a box to crop, the picture lands on the pad to draw over and send ("No faces" warning; sent as JPEG; deleted with other sketches after 60 days). `pb_public/camera.js`.
 
 **Phase 8: Trackers**
 Character and setting tracker with passage anchors.

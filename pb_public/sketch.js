@@ -3,7 +3,7 @@
 (function () {
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const $ = sel => document.querySelector(sel);
-  const W = 800, H = 600, UNDO = 15;
+  const W = 800, H = 600, UNDO = 15, BIG = 400000;
   const COLOURS = [['#1d2433', 'Black'], ['#d62828', 'Red'], ['#f77f00', 'Orange'], ['#fcbf49', 'Yellow'], ['#2e9b4d', 'Green'], ['#2a5bd7', 'Blue'], ['#7b2cbf', 'Purple'], ['#8d5524', 'Brown'], ['#ff8fab', 'Pink'], ['#9aa0a6', 'Grey']];
   const TOOLS = [['pen', '✏️ Pen'], ['eraser', '🧽 Eraser'], ['fill', '🪣 Fill'], ['line', '╱ Line'], ['rect', '▭ Box'], ['oval', '◯ Circle']];
   const SIZES = [[4, 'Thin', 6], [10, 'Medium', 12], [24, 'Thick', 20]];    // line width, name, width of its dot on the button
@@ -35,7 +35,8 @@
     node.innerHTML = '<div class="ktools" role="group" aria-label="Drawing tools">' + TOOLS.map(t => '<button type="button" class="ktool" data-tool="' + t[0] + '">' + t[1] + '</button>').join('') + '</div>' +
       '<div class="ktools" role="group" aria-label="Colour">' + COLOURS.map(c => '<button type="button" class="kcolour" data-colour="' + c[0] + '" style="background:' + c[0] + '" title="' + c[1] + '" aria-label="' + c[1] + '"></button>').join('') + '</div>' +
       '<div class="ktools" role="group" aria-label="Line size">' + SIZES.map(s => '<button type="button" class="ktool ksize" data-size="' + s[0] + '" title="' + s[1] + '" aria-label="' + s[1] + ' line"><span class="kdot" style="width:' + s[2] + 'px;height:' + s[2] + 'px"></span></button>').join('') +
-      '<button type="button" class="ktool" data-k="undo">↶ Undo</button><button type="button" class="ktool" data-k="clear">Clear</button><button type="button" class="ktool" data-k="big">⤢ Bigger</button></div>' +
+      '<button type="button" class="ktool" data-k="undo">↶ Undo</button><button type="button" class="ktool" data-k="clear">Clear</button><button type="button" class="ktool" data-k="big">⤢ Bigger</button>' +
+      (window.Camera && Camera.can() ? '<button type="button" class="ktool" data-k="photo">📷 Photo</button>' : '') + '</div>' +
       '<canvas width="' + W + '" height="' + H + '" aria-label="Drawing pad"></canvas>' +
       '<p class="row"><button type="button" data-k="send">Send</button><button type="button" class="secondary small" data-k="new" hidden>Start a new one</button><span class="muted kstate">Only your teacher sees it.</span></p>' +
       '<p class="error kmsg" role="alert"></p><div class="kmine"></div>' + (onTablet() ? '' : '<div class="ktablet"></div>');
@@ -135,6 +136,16 @@
 
   const isBlank = () => { const d = pad.g.getImageData(0, 0, W, H).data; for (let i = 0; i < d.length; i += 4) if (d[i] < 250 || d[i + 1] < 250 || d[i + 2] < 250) return false; return true; };
 
+  // a photo of a paper drawing goes on the pad, where it can be drawn over, undone and sent like any sketch
+  async function photo() {
+    const shot = await Camera.take();
+    if (!shot || !pad) return;
+    say('');
+    remember(); blank(pad);
+    const k = Math.min(W / shot.width, H / shot.height), w = shot.width * k, h = shot.height * k;
+    pad.g.drawImage(shot, (W - w) / 2, (H - h) / 2, w, h);
+  }
+
   /* ---------- sending and reopening ---------- */
 
   function startNew() { blank(pad); pad.undo = []; pad.editing = ''; pad.dirty = false; say(''); paintTools(); }
@@ -143,7 +154,9 @@
     if (pad.sending) return;
     if (isBlank()) { say('Draw something first.'); return; }
     pad.sending = true; say('');
-    const drawn = pad.canvas.toDataURL('image/png'), was = pad.editing;
+    let drawn = pad.canvas.toDataURL('image/png');
+    if (drawn.length > BIG) drawn = pad.canvas.toDataURL('image/jpeg', 0.85);    // a photo is far smaller this way
+    const was = pad.editing;
     try {
       const sent = await io.save(was, drawn);
       pictures[sent.id + '@' + sent.v] = drawn;
@@ -181,6 +194,7 @@
     else if (b.dataset.k === 'big') pad.node.classList.toggle('kbig');
     else if (b.dataset.k === 'new') { if (pad.dirty && !confirm('Leave the changes without sending them?')) return; startNew(); }
     else if (b.dataset.k === 'send') return send();
+    else if (b.dataset.k === 'photo') return photo();
     paintTools();
   }
 

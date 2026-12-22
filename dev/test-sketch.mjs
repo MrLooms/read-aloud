@@ -30,6 +30,12 @@ try {
     check('refused: ' + bad.slice(0, 40), (await call(alex, 'apiStudentSketchSave', '', bad)).status === 400);
   check('a teacher cannot send as a student', await no(t1, 'apiStudentSketchSave', '', png('AAAA')));
 
+  const jpeg = 'data:image/jpeg;base64,/9j/' + 'C'.repeat(1000);
+  const photo = await out(cam, 'apiStudentSketchSave', '', jpeg);
+  check('a photo (JPEG) is taken too', (await out(cam, 'apiStudentSketch', photo.id)).data === jpeg);
+  for (const bad of ['data:image/jpeg;base64,AAAA', 'data:image/jpeg;base64,/9j/"><script>'])
+    check('refused: ' + bad.slice(0, 40), (await call(alex, 'apiStudentSketchSave', '', bad)).status === 400);
+  await out(t1, 'apiTeacherSketchDelete', c1.id, photo.id);
   const big = png('B'.repeat(200000));
   const first = await out(alex, 'apiStudentSketchSave', '', big);
   check('a sketch is saved', !!first.id && first.v > 0, first);

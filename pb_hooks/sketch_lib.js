@@ -15,10 +15,10 @@ const activeFor = (db, classId) => find(db, 'sessions', 'class = {:c} && active 
 const brief = r => ({ id: r.id, v: r.getFloat('ts') });
 const imageOf = (db, id) => find(db, 'sketch_images', 'sketch = {:s}', { s: id });
 
-// only a PNG written as base64, so it is safe to put straight into a picture's address
+// only a PNG or JPEG (photos) written as base64, so it is safe to put straight into a picture's address
 function cleanPicture(data) {
   const s = text(data);
-  if (s.indexOf('data:image/png;base64,iVBORw0KGgo') !== 0 || !/^[A-Za-z0-9+\/]+={0,2}$/.test(s.slice(22))) fail('That picture could not be read.');
+  if (!/^data:image\/(png;base64,iVBORw0KGgo|jpeg;base64,\/9j\/)/.test(s) || !/^[A-Za-z0-9+\/]+={0,2}$/.test(s.slice(s.indexOf(',') + 1))) fail('That picture could not be read.');
   if (s.length > MAX_DATA) fail('That drawing is too detailed to send. Clear some of it and try again.');
   return s;
 }
