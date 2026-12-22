@@ -55,7 +55,7 @@ function ownChapter(ctx, id) {
   return c;
 }
 
-function endSession(db, s) { s.set('active', false); s.set('rev', s.getInt('rev') + 1); db.save(s); }
+function endSession(db, s) { require(`${__hooks}/away_lib.js`).endReading(db, s, nowMs()); s.set('active', false); s.set('rev', s.getInt('rev') + 1); db.save(s); }
 
 function point(db, s, chapter, text_) {
   s.set('chapter', chapter.id);

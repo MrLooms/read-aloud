@@ -66,7 +66,7 @@
         '<label class="check"><input type="checkbox" id="ckeep" checked> Keep earlier chapters open to students</label>' +
         '<button data-act="liverelease">Release this chapter</button>' +
         '<button class="danger" data-act="liveend" data-id="' + classId + '" data-console="1">End the reading</button>' +
-      '</div><div id="cmsg"></div></div>' + Reactions.consoleHtml() + Discuss.consoleHtml() + Sketch.consoleHtml() + (window.Checks ? Checks.consoleHtml() : '') + (window.Words ? Words.heatCard(classId, data.bookId, data.session.chapter) : '') + Reader.prefsHtml() + '<div id="rbox"></div></div>', false);
+      '</div><div id="cmsg"></div></div>' + Reactions.consoleHtml() + Discuss.consoleHtml() + Sketch.consoleHtml() + Away.consoleHtml() + (window.Checks ? Checks.consoleHtml() : '') + (window.Words ? Words.heatCard(classId, data.bookId, data.session.chapter) : '') + Reader.prefsHtml() + '<div id="rbox"></div></div>', false);
     document.querySelector('.page').classList.add('wide');
     con.clock = Reader.clockFor(() => con && con.st, () => con ? con.offset : 0, () => con && con.audioInfo && con.audioInfo.times);
     Reader.mount($('#rbox'), { text: data.text, copyable: true, clock: con.clock, onPick: word => control('seek', word) });
@@ -75,6 +75,7 @@
     Discuss.mountConsole(classId);
     Reactions.mountConsole(classId);
     Sketch.mountConsole(classId);
+    Away.mountConsole(classId);
   }
 
   function paintControls() {
@@ -153,7 +154,7 @@
 
   function readerPage(title, bookTitle, text, isKept, tappable) {
     RA.page(RA.top('') + '<span id="livemark" hidden></span>' +
-      '<h1>' + esc(title) + '</h1><p class="muted">' + esc(bookTitle) + ' &middot; Tap a word to see what it means.</p>' +
+      '<h1>' + esc(title) + '</h1><p class="muted">' + esc(bookTitle) + ' &middot; Tap a word to see what it means.</p>' + Away.noticeHtml() +
       '<div class="row space livebar"><span id="livestate" class="livestate" aria-live="polite"></span><span id="aud"></span><span id="liveconn"></span><button class="secondary small" data-act="wordsopen">My words</button>' +
         (isKept ? '<button data-act="livenow">Back to the live reading</button>' : '<span id="keptslot"></span>') + '</div>' +
       Reader.prefsHtml() + '<div class="livecols"><div class="livemain"><div id="rbox"></div>' + (isKept ? '' : Reactions.barHtml()) + '</div>' + (window.Checks ? Checks.panelHtml() : '') + '</div>');
@@ -201,7 +202,7 @@
 
   async function loop() {
     const here = $('#livemark');
-    if (!here || !Net.signedIn() || Net.role() !== 'student') { on = false; stopSound(); Reader.unmount(); return; }
+    if (!here || !Net.signedIn() || Net.role() !== 'student') { Away.stop(); on = false; stopSound(); Reader.unmount(); return; }
     let delay = 2000;
     try {
       const t0 = Date.now();
@@ -212,6 +213,7 @@
       if (!r.active) {
         if (window.Checks) Checks.forgetQuestions();
         Discuss.forget();
+        Away.stop();
         Reactions.forget();
         if (mode !== 'home') { mode = 'home'; have = ''; haveAudio = ''; audioInfo = null; st = null; stopSound(); Reader.unmount(); on = false; return RA.home(); }
       } else {
@@ -220,6 +222,7 @@
         Discuss.show(st.discuss);
         Reactions.show(st.react);
         Sketch.show(st.sketch);
+        Away.tick();
         if (r.text !== undefined) { audioInfo = null; haveAudio = ''; }
         if (r.audioInfo !== undefined) { audioInfo = r.audioInfo; haveAudio = st.chapter; if (engine) engine.setInfo(audioInfo); }
         if (r.text !== undefined) { have = st.chapter; liveTitle = r.title; liveBook = r.bookTitle; liveText = r.text; liveTap = r.tappable; if (mode !== 'kept') { mode = 'read'; readerPage(liveTitle, liveBook, liveText, false, liveTap); } }

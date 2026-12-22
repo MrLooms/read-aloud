@@ -84,6 +84,13 @@
       return res.blob();
     },
 
+    // A call that is still delivered if the page is being closed. Nothing comes back.
+    beacon(name) {
+      if (!login) return;
+      const args = Array.prototype.slice.call(arguments, 1);
+      fetch('/api/ra/' + name, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', Authorization: login.token }, body: JSON.stringify({ args: args }) }).catch(() => {});
+    },
+
     // Calls a function in pb_hooks/ra_lib.js.
     async call(name) {
       const args = Array.prototype.slice.call(arguments, 1);
