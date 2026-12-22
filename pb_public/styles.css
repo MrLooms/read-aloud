@@ -53,6 +53,20 @@ button.small { padding: 4px 10px; min-height: 40px; font-size: .9rem; }
 label.check { display: flex; align-items: center; gap: 8px; margin: 0; }
 label.check input { width: 22px; height: 22px; }
 
+/* the class report */
+.scrollx { overflow-x: auto; }
+#reprange { width: auto; }
+.badge.quiet { background: #fdf0d5; color: #6b4a00; }
+.tally { display: inline-block; margin-right: 12px; }
+@media print {
+  .page.report { max-width: none; font-size: 11pt; }
+  .page.report > *:not(.print-only) { display: block !important; }
+  .page.report > .topbar, .page.report > .noprint { display: none !important; }
+  .page.report .card { border: 0; padding: 0; }
+  .page.report button.link { color: #000; text-decoration: none; }
+  .page.report tr { break-inside: avoid; }
+}
+
 /* printed login cards: only the logins print */
 .print-only { display: none; }
 @media print {

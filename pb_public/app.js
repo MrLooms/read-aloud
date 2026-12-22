@@ -106,7 +106,8 @@
       '<h1>' + esc(r.cls.name) + '</h1>' +
       '<p>Class code: <span class="code-big">' + esc(r.cls.code) + '</span> ' + (r.cls.locked ? '<span class="muted">(joining is locked)</span>' : '') + '</p>' +
       '<div class="row"><button class="secondary" data-act="lock" data-id="' + r.cls.id + '" data-locked="' + (r.cls.locked ? '' : '1') + '">' + (r.cls.locked ? 'Allow joining by code' : 'Lock joining by code') + '</button>' +
-      '<button class="secondary" data-act="newcode" data-id="' + r.cls.id + '">New class code</button></div>' +
+      '<button class="secondary" data-act="newcode" data-id="' + r.cls.id + '">New class code</button>' +
+      '<button data-act="report" data-id="' + r.cls.id + '">Class report</button></div>' +
       (logins ? '<div class="notice"><strong>New logins.</strong> These one-time passwords are shown only now. Print them or copy them down, then hand them out. ' +
         '<div class="row"><button data-act="print">Print login cards</button></div>' +
         '<table><thead><tr><th>Name</th><th>Username</th><th>One-time password</th></tr></thead><tbody>' +
@@ -167,6 +168,7 @@
       if (window.Reactions && Reactions.acts[act]) { await Reactions.acts[act](b); return; }
       if (window.Sketch && Sketch.acts[act]) { await Sketch.acts[act](b); return; }
       if (window.Checks && Checks.acts[act]) { await Checks.acts[act](b); return; }
+      if (window.Report && Report.acts[act]) { await Report.acts[act](b); return; }
       if (act === 'who') { state.who = b.dataset.who; return viewLogin(); }
       if (act === 'signup') { state.signup = true; return viewSignup(); }
       if (act === 'back') { state.signup = false; return viewLogin(); }

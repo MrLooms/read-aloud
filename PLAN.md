@@ -160,7 +160,7 @@ Canvas, camera capture, crop, storage and teacher gallery.
 Character and setting tracker with passage anchors.
 
 **Phase 9: Dashboard and export**
-Per-class and per-student views, CSV/PDF export, optional Google export through Apps Script.
+Per-class and per-student views, CSV/PDF export (no Google export). **BUILT (Dec 2026):** **Class report** on the class page: one row per student (answers, multiple choice right, written marks, comments, reactions, sketches, words looked up, time away), a page for each student, two spreadsheet files (totals; every answer and comment) made in the teacher's browser, and Print or save as PDF. `pb_hooks/report_lib.js`, `pb_public/report.js`, `dev/test-report.mjs`. Attendance is not recorded, so "nothing sent" does not mean absent.
 
 **MVP = Phases 0 to 3**, then pilot in class. Phase 6 can move earlier if you want audio sooner, since it is independent of Phases 4 and 5.
 
