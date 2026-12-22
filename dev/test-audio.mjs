@@ -94,6 +94,14 @@ try {
   const s1 = (await call(a, 'apiStudentSession', '', '')).data.result;
   check('students get the recordings and a time for every word', s1.audioInfo && s1.audioInfo.files.length === 2 && s1.audioInfo.times.length === 400 && s1.audioInfo.files[1].offset > 0, s1.audioInfo && s1.audioInfo.files);
   check('a stray time is smoothed so the highlight cannot freeze', s1.audioInfo.times.every((v, i, a) => i === 0 || v >= a[i - 1]) && s1.audioInfo.times[50] < s1.audioInfo.times[52], s1.audioInfo.times.slice(48, 54));
+  // a map saved by the old code: one stray time copied onto the words after it (the server's own smoothing is bypassed by writing the record)
+  const rec = (await srv.admin('/api/collections/audio_maps/records?perPage=50')).items.find(m => m.chapter === ch1.id);
+  const flat = rec.times.slice();
+  for (let i = 60; i < 200; i++) flat[i] = flat[200];
+  await srv.rest(await srv.signIn('_superusers', 'admin@test.example', 'test-only-admin-password'), '/api/collections/audio_maps/records/' + rec.id, { times: flat }, 'PATCH');
+  const healed = (await call(a, 'apiStudentSession', '', '')).data.result.audioInfo.times;
+  check('an old flat stretch is spread out again, so the highlight keeps moving', healed.every((v, i, a) => i === 0 || v >= a[i - 1]) && healed.slice(60, 200).every((v, i, a) => i === 0 || v > a[i - 1]) && Math.abs(healed[130] - rec.times[130]) < 2, [healed[60], healed[130], rec.times[130], healed[199]]);
+  await srv.rest(await srv.signIn('_superusers', 'admin@test.example', 'test-only-admin-password'), '/api/collections/audio_maps/records/' + rec.id, { times: rec.times }, 'PATCH');
   check('and are not sent them again once they have them', (await call(a, 'apiStudentSession', ch1.id, ch1.id)).data.result.audioInfo === undefined);
   const mine = await getFile(a, file1);
   check('a student in the class can fetch a released recording', mine.status === 200 && mine.size > 100, mine);

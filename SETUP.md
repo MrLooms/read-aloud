@@ -99,6 +99,12 @@ It prints how much of the chapter matched the book text and spot checks of time 
 
 **In class:** in the console, tick **Read with the audiobook**. The clock now follows the recording: Play, Pause and clicking a line move the audio and the highlight together, and **Speed** changes the playback speed (70-130%). Each student sees **Join the audio (use headphones)** and taps it once (Chrome only allows sound after a tap); after that their sound follows the class clock and corrects itself if it drifts. Tick **Play the sound on this computer** only if you want the teacher's computer to play it too (the room would hear it). Releasing the next chapter keeps the audiobook on when that chapter has audio. Students can fetch only the recordings of the chapter that is released and has the audiobook switched on.
 
+**If the highlight stops or jumps:** open the book, then **Match** and **Save** the chapter again (nothing is listened to twice). If it still happens, run this on the server computer with a few words from where it goes wrong, and keep the output:
+
+```powershell
+node dev/check-audio-map.mjs "Akira thought. Not"
+```
+
 ## Reading together (live read)
 
 On a class page, **Reading together**: choose a book and chapter, **Start reading**. The console has Play/Pause (also the space bar), speed in words a minute, "click a line to move the class there", release another chapter (tick "Keep earlier chapters open" so students can look back), **Projector view** (big text, Esc to leave) and End. Students' Chromebooks switch to the reading by themselves (they ask the server every 2 seconds) and highlight the line the class is on; scrolling away shows "Back to where the class is". Each person has their own Reading settings (size, font, spacing, colours, what the highlight follows: the whole line, word by word, or the line with the word picked out; highlight style; scrolling), saved on that device. Students receive only the released chapter, never the book. This needs the new `sessions` table: run `dev\update-server.ps1` as usual (migrations run on restart).

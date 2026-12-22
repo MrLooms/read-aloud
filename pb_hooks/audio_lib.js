@@ -158,14 +158,31 @@ function monotone(times) {
   return { times: out, fixed: fixed };
 }
 
+// Maps saved before times were smoothed hold a flat stretch: one stray time was copied onto every word after it, so the highlight stood still there
+// and tapping a later line jumped the audio far ahead. Words never share one time for long, so spread such a stretch evenly between the word
+// before it and the next word with a later time (or the end of the audio).
+const FLAT = 4;
+function unflatten(times, end) {
+  const out = times.slice();
+  for (let i = 1; i < out.length;) {
+    let j = i + 1;
+    while (j < out.length && out[j] === out[i]) j++;
+    const from = out[i - 1], to = j < out.length ? out[j] : Math.max(out[i], end || 0);
+    if (j - i >= FLAT && out[i] > from && to > from) for (let k = i; k < j; k++) out[k] = from + (to - from) * (k - i + 1) / (j - i + 1);
+    i = j;
+  }
+  return out;
+}
+
 // What a player needs for a chapter: the recordings in order with where each starts on the joined timeline, and a second for every word.
 function playerInfo(db, chapterId) {
   const map = find(db, 'audio_maps', 'chapter = {:c}', { c: chapterId });
   if (!map) return null;
   let files = [], times = [];
   try { files = JSON.parse(map.getString('files') || '[]'); times = JSON.parse(map.getString('times') || '[]'); } catch (e) { return null; }
-  times = monotone(times.map(Number)).times;     // maps saved before this check may hold a stray time
-  return { files: files, times: times, duration: files.reduce((t, f) => Math.max(t, f.offset + f.duration), 0) };
+  const duration = files.reduce((t, f) => Math.max(t, f.offset + f.duration), 0);
+  times = unflatten(monotone(times.map(Number)).times, duration);     // maps saved before these checks may hold bad stretches
+  return { files: files, times: times, duration: duration };
 }
 
 const API = {
