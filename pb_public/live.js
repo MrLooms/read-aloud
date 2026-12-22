@@ -28,7 +28,7 @@
     try { chapters = await Net.call('apiTeacherChapterList', book.id); } catch (e) { /* empty */ }
     const at = last ? chapters.findIndex(c => c.id === last.chapter) : -1;
     const pick = at < 0 ? 0 : Math.min(chapters.length - 1, at + (last.finished ? 1 : 0));
-    return '<div class="card"><h2>Reading together</h2>' + (at < 0 ? '' : '<p>Last time: <strong>' + esc(chapters[at].title) + '</strong> (' + (last.finished ? 'finished' : 'not finished') + ').</p>') +
+    return '<div class="card"><h2>Reading together</h2>' + (at < 0 ? '' : '<p>Last time: <strong>' + esc(chapters[at].title) + '</strong> (' + (last.finished ? 'finished' : 'not finished; starting it carries on where you stopped') + ').</p>') +
       '<form id="livestart"><label for="lbook">Book</label>' +
       '<select id="lbook" data-live-book>' + books.map(b => '<option value="' + b.id + '"' + (b.id === book.id ? ' selected' : '') + '>' + esc(b.title) + '</option>').join('') + '</select>' +
       '<label for="lchap">Read</label><select id="lchap">' + chapterOptions(chapters, chapters[pick] && chapters[pick].id) + '</select>' +

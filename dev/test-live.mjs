@@ -125,10 +125,18 @@ try {
   let last = (await view3()).last;
   check('stopping partway is remembered as not finished', last.chapter === ch1.id && last.finished === false, last);
   await call(t1, 'apiTeacherStartSession', c3.id, ch1.id, true);
+  let at = (await view3()).session;
+  check('starting that chapter again carries on where it stopped', at.startWord === 30 && at.paused === true, at);
+  await call(t1, 'apiTeacherStartSession', c3.id, ch2.id, true);
+  await call(t1, 'apiTeacherStartSession', c3.id, ch1.id, true);
+  check('even after reading another chapter in between', (await view3()).session.startWord === 30);
   await call(t1, 'apiTeacherSessionControl', c3.id, 'seek', 119);
   await call(t1, 'apiTeacherSessionControl', c3.id, 'end');
   last = (await view3()).last;
   check('reaching the end is remembered as finished', last.chapter === ch1.id && last.finished === true, last);
+  await call(t1, 'apiTeacherStartSession', c3.id, ch1.id, true);
+  check('a finished chapter starts from the beginning', (await view3()).session.startWord === 0);
+  await call(t1, 'apiTeacherSessionControl', c3.id, 'seek', 119);
   await call(t1, 'apiTeacherStartSession', c3.id, ch2.id, true);
   let kept = (await view3()).visible;
   check('the chapter already read stays open', kept.join() === ch1.id, kept);

@@ -130,6 +130,14 @@ try {
   await call(t1, 'apiTeacherSessionControl', c1.id, 'audio', true);
   const next = (await call(t1, 'apiTeacherSessionControl', c1.id, 'release', ch2.id, true)).data.result.session;
   check('releasing the next chapter keeps the audiobook on when it has one', next.audio === true && next.startWord === 0 && next.span > 10, next);
+  await call(t1, 'apiTeacherSessionControl', c1.id, 'release', ch1.id);
+  await call(t1, 'apiTeacherSessionControl', c1.id, 'audio', true);
+  await call(t1, 'apiTeacherSessionControl', c1.id, 'seek', 100);
+  await call(t1, 'apiTeacherSessionControl', c1.id, 'end');
+  await call(t1, 'apiTeacherStartSession', c1.id, ch1.id);
+  const resumed = (await call(t1, 'apiTeacherSession', c1.id)).data.result.session;
+  check('a reading with the audiobook is resumed at the same words', !resumed.audio && resumed.startWord >= 97 && resumed.startWord <= 100, resumed);
+
   const del = await call(t1, 'apiTeacherAudioDelete', book.id, maps[1].files[0]);
   check('deleting a recording removes the chapter map that used it', del.status === 200 && (await call(t1, 'apiTeacherAudioMaps', book.id)).data.result.length === 1);
   check('another teacher cannot delete', (await call(t2, 'apiTeacherAudioDelete', book.id, maps[0].files[0])).status === 404);

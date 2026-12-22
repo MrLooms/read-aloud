@@ -58,12 +58,21 @@ function ownChapter(ctx, id) {
 // where the reading had got to stays on the record, so the class page can say where to carry on
 function stopClock(s) { const now = nowMs(); s.set('startWord', positionAt(s, now)); s.set('startedAt', now); s.set('paused', true); }
 const lastSession = (db, filter, params) => list(db, 'sessions', filter, params, '-startedAt')[0] || null;
+// the word an ended reading stopped on, and whether that was the end of the chapter
+function stoppedAt(db, s) {
+  const count = s.getInt('wordCount');
+  let word = Math.floor(s.getFloat('startWord'));
+  if (s.getBool('audio')) {   // that one counted seconds
+    const info = audioLib().playerInfo(db, s.getString('chapter'));
+    word = info ? wordAtTime(info.times, s.getFloat('startWord')) : 0;
+  }
+  return { word: word, finished: word >= Math.max(count * 0.9, count - 30) };
+}
 // the last reading of a class: which chapter, and whether it got to the end
 function lastRead(db, classId) {
   const s = lastSession(db, 'class = {:c}', { c: classId });
   if (!s) return null;
-  const span = s.getFloat('span');
-  return { book: s.getString('book'), chapter: s.getString('chapter'), finished: s.getFloat('startWord') >= span * 0.9 };
+  return { book: s.getString('book'), chapter: s.getString('chapter'), finished: stoppedAt(db, s).finished };
 }
 
 function endSession(db, s) { require(`${__hooks}/away_lib.js`).endReading(db, s, nowMs()); require(`${__hooks}/pad_lib.js`).endReading(db, s); stopClock(s); s.set('active', false); s.set('rev', s.getInt('rev') + 1); db.save(s); }
@@ -83,7 +92,7 @@ function point(db, s, chapter, text_) {
 }
 
 const API = {
-  // Start (or restart) the live read for a class at the start of a chapter.
+  // Start the live read for a class on a chapter: where it was left off, or at the start if it was finished.
   apiTeacherStartSession: (ctx, classId, chapterId, keep) => {
     const cls = ra.ownClass(ctx, classId);
     const chapter = ownChapter(ctx, chapterId);
@@ -102,6 +111,9 @@ const API = {
     s.set('visible', JSON.stringify(earlier.filter((id, i) => id !== chapter.id && earlier.indexOf(id) === i).slice(-60)));
     s.set('rate', 100);
     point(ctx.db, s, chapter, body);
+    const left = lastSession(ctx.db, 'class = {:c} && chapter = {:h}', { c: cls.id, h: chapter.id });
+    const at = left ? stoppedAt(ctx.db, left) : null;
+    if (at && !at.finished) s.set('startWord', Math.min(at.word, Math.max(0, wordsIn(body) - 1)));
     ctx.db.save(s);
     return { ok: true };
   },
