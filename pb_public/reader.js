@@ -84,8 +84,12 @@
     }
     const paragraphs = String(opts.text).split(/\n{2,}/).map(p => p.split(/\s+/).filter(Boolean)).filter(p => p.length);
     let html = '', n = 0;
+    const can = {};
+    (opts.tappable || []).forEach(k => { can[k] = true; });
+    const tapClass = w => (opts.onWord && can[Words.wordKey(w)] ? ' tap' : '');
+    if (opts.onPick) root.classList.add('pick');
     paragraphs.forEach(p => {
-      html += '<p>' + p.map((w, k) => '<span class="w" data-i="' + (n++) + '">' + esc(w) + (k + 1 < p.length ? ' ' : '') + '</span>').join('') + '</p>';
+      html += '<p>' + p.map((w, k) => '<span class="w' + tapClass(w) + '" data-i="' + (n++) + '">' + esc(w) + (k + 1 < p.length ? ' ' : '') + '</span>').join('') + '</p>';
     });
     body.innerHTML = html;
     applyPrefs();
@@ -156,7 +160,7 @@
     back.addEventListener('click', () => { follow = true; shown = -1; shownWord = -1; update(true); });
 
     if (opts.onWord) body.addEventListener('click', e => {
-      const s = e.target.closest('.w');
+      const s = e.target.closest('.w.tap');
       if (s) opts.onWord(Number(s.dataset.i), s.textContent, s);
     });
     if (opts.onPick) body.addEventListener('click', e => {

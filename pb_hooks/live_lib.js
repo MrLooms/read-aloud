@@ -201,6 +201,7 @@ const API = {
       out.title = chapter.getString('title');
       out.bookTitle = ctx.db.findRecordById('books', s.getString('book')).getString('title');
       out.text = chapterText(ctx.db, chapterId);
+      out.tappable = require(`${__hooks}/words_lib.js`).tappableIn(ctx.db, s.getString('book'), chapterId, out.text);
     }
     return out;
   },
@@ -213,7 +214,8 @@ const API = {
     const id = text(chapterId);
     if (id !== s.getString('chapter') && visibleIds(s).indexOf(id) < 0) fail('Your teacher has not opened that chapter.', 403);
     const chapter = ctx.db.findRecordById('chapters', id);
-    return { title: chapter.getString('title'), text: chapterText(ctx.db, id) };
+    const body = chapterText(ctx.db, id);
+    return { title: chapter.getString('title'), text: body, tappable: require(`${__hooks}/words_lib.js`).tappableIn(ctx.db, s.getString('book'), id, body) };
   },
 };
 

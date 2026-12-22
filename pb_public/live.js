@@ -144,17 +144,18 @@
 
   /* ---------- the student's screen ---------- */
 
+  let liveTap = [];
   let audioInfo = null, haveAudio = '', engine = null, soundMuted = false, audStatus = '';
   let on = false, st = null, offset = 0, have = '', liveTitle = '', liveBook = '', liveText = '', kept = [], mode = 'home', failures = 0;
 
-  function readerPage(title, bookTitle, text, isKept) {
+  function readerPage(title, bookTitle, text, isKept, tappable) {
     RA.page(RA.top('') + '<span id="livemark" hidden></span>' +
       '<h1>' + esc(title) + '</h1><p class="muted">' + esc(bookTitle) + ' &middot; Tap a word to see what it means.</p>' +
       '<div class="row space livebar"><span id="livestate" class="livestate" aria-live="polite"></span><span id="aud"></span><span id="liveconn"></span><button class="secondary small" data-act="wordsopen">My words</button>' +
         (isKept ? '<button data-act="livenow">Back to the live reading</button>' : '<span id="keptslot"></span>') + '</div>' +
       (isKept || !window.Checks ? '' : Checks.pulseBar()) + Reader.prefsHtml() + '<div id="rbox"></div>');
     document.querySelector('.page').classList.add('wide');
-    Reader.mount($('#rbox'), { text: text, onWord: window.Words ? Words.tap : null, clock: isKept ? null : Reader.clockFor(() => st, () => offset, () => audioInfo && audioInfo.times) });
+    Reader.mount($('#rbox'), { text: text, tappable: tappable || [], onWord: window.Words ? Words.tap : null, clock: isKept ? null : Reader.clockFor(() => st, () => offset, () => audioInfo && audioInfo.times) });
     if (engine) engine.setMuted(isKept || soundMuted);
     paintKept(); paintState(); paintAudio();
   }
@@ -187,7 +188,7 @@
     try {
       const r = await Net.call('apiStudentChapter', ev.target.value);
       mode = 'kept';
-      readerPage(r.title, 'An earlier chapter', r.text, true);
+      readerPage(r.title, 'An earlier chapter', r.text, true, r.tappable);
     } catch (e) { alert(e.message); }
   });
 
@@ -209,7 +210,7 @@
         if (window.Checks) { if (r.text !== undefined) Checks.resetPulse(); Checks.show(r.question || null); }
         if (r.text !== undefined) { audioInfo = null; haveAudio = ''; }
         if (r.audioInfo !== undefined) { audioInfo = r.audioInfo; haveAudio = st.chapter; if (engine) engine.setInfo(audioInfo); }
-        if (r.text !== undefined) { have = st.chapter; liveTitle = r.title; liveBook = r.bookTitle; liveText = r.text; if (mode !== 'kept') { mode = 'read'; readerPage(liveTitle, liveBook, liveText, false); } }
+        if (r.text !== undefined) { have = st.chapter; liveTitle = r.title; liveBook = r.bookTitle; liveText = r.text; liveTap = r.tappable; if (mode !== 'kept') { mode = 'read'; readerPage(liveTitle, liveBook, liveText, false, liveTap); } }
         else if (mode === 'read') { paintKept(); paintState(); paintAudio(); }
       }
     } catch (e) {
@@ -251,7 +252,7 @@
       engine.setInfo(audioInfo); engine.setMuted(soundMuted || mode === 'kept'); engine.start(); audStatus = ''; paintAudio();
     },
     async audiomute() { soundMuted = !soundMuted; if (engine) engine.setMuted(soundMuted || mode === 'kept'); paintAudio(); },
-    async livenow() { mode = 'read'; readerPage(liveTitle, liveBook, liveText, false); },
+    async livenow() { mode = 'read'; readerPage(liveTitle, liveBook, liveText, false, liveTap); },
   };
   const forms = {
     async livestart(form, btn) {

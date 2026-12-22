@@ -38,7 +38,7 @@ const optionsOf = rec => { try { const o = JSON.parse(rec.getString('options') |
 function activeFor(db, classId) { return find(db, 'sessions', 'class = {:c} && active = true', { c: classId }); }
 
 function teacherView(rec) {
-  return { id: rec.id, chapter: rec.getString('chapter'), kind: rec.getString('kind'), prompt: rec.getString('prompt'), options: optionsOf(rec), answer: rec.getInt('answer'), afterPara: rec.getInt('afterPara'), afterWord: rec.getInt('afterWord'), ord: rec.getInt('ord') };
+  return { id: rec.id, chapter: rec.getString('chapter'), kind: rec.getString('kind'), prompt: rec.getString('prompt'), options: optionsOf(rec), answer: rec.getInt('answer'), model: rec.getString('model'), afterPara: rec.getInt('afterPara'), afterWord: rec.getInt('afterWord'), ord: rec.getInt('ord') };
 }
 
 // what students may see: never the right answer
@@ -82,9 +82,40 @@ function savedFrom(ctx, rec, chapter, q) {
   rec.set('chapter', chapter.id); rec.set('book', chapter.getString('book'));
   rec.set('kind', kind); rec.set('prompt', prompt);
   rec.set('options', JSON.stringify(o.options)); rec.set('answer', o.answer);
+  rec.set('model', kind === 'mc' ? '' : text(q.model).slice(0, 1000));
   rec.set('afterPara', afterPara); rec.set('afterWord', afterPara ? wordAfterPara(ctx.db, chapter.id, afterPara) : -1);
   ctx.db.save(rec);
   return rec;
+}
+
+function saveSummary(db, book, chapter, body, approved) {
+  let rec = find(db, 'summaries', 'chapter = {:c}', { c: chapter.id });
+  if (!body) { if (rec) db.delete(rec); return; }
+  if (!rec) { rec = new Record(db.findCollectionByNameOrId('summaries')); rec.set('book', book.id); rec.set('chapter', chapter.id); }
+  rec.set('text', body); rec.set('approved', approved);
+  db.save(rec);
+}
+
+// Approved summaries of the chapters before this one (never later ones: questions must not give the story away).
+function summariesBefore(db, bookId, chapter) {
+  const ord = chapter.getInt('ord');
+  const by = {};
+  list(db, 'summaries', 'book = {:b} && approved = true', { b: bookId }).forEach(s => { by[s.getString('chapter')] = s.getString('text'); });
+  const before = list(db, 'chapters', 'book = {:b}', { b: bookId }, 'ord').filter(c => c.getInt('ord') < ord);
+  return { total: before.length, lines: before.filter(c => by[c.id]).map(c => c.getString('title') + ': ' + by[c.id].replace(/\s+/g, ' ')) };
+}
+
+// Before an answer goes to the AI: take out anything that could point at a person (emails, long numbers, classmates' names).
+// A name that is also in the story is a character, so it stays.
+function anonymous(answer, roster, story) {
+  let out = String(answer).replace(/\S+@\S+/g, '[email]').replace(/\+?\d[\d\s().-]{5,}\d/g, '[number]');
+  const inStory = story.toLowerCase();
+  roster.forEach(name => {
+    const first = String(name).split(/\s+/)[0].replace(/[^A-Za-z\u00c0-\u024f'-]/g, '');
+    if (first.length < 2 || new RegExp('\\b' + first.toLowerCase() + '\\b').test(inStory)) return;
+    out = out.replace(new RegExp('\\b' + first + '\\b', 'gi'), '[name]');
+  });
+  return out;
 }
 
 const API = {
@@ -136,7 +167,91 @@ const API = {
     const chapter = find(ctx.db, 'chapters', 'id = {:id} && book = {:b}', { id: text(chapterId), b: book.id });
     if (!chapter) fail('No such chapter.', 404);
     const paras = paragraphsOf(ctx.db, chapter.id);
-    return require(`${__hooks}/ai_lib.js`).questions(ctx, paras);
+    const earlier = summariesBefore(ctx.db, book.id, chapter);
+    const out = require(`${__hooks}/ai_lib.js`).questions(ctx, paras, earlier.lines);
+    out.earlier = { used: earlier.lines.length, total: earlier.total };
+    return out;
+  },
+
+  /* ----- teacher: chapter summaries ----- */
+
+  apiTeacherSummaries: (ctx, bookId) => {
+    const book = ownBook(ctx, bookId);
+    const by = {};
+    list(ctx.db, 'summaries', 'book = {:b}', { b: book.id }).forEach(s => { by[s.getString('chapter')] = s; });
+    return list(ctx.db, 'chapters', 'book = {:b}', { b: book.id }, 'ord').map(c => ({ chapter: c.id, title: c.getString('title'), text: by[c.id] ? by[c.id].getString('text') : '', approved: by[c.id] ? by[c.id].getBool('approved') : false }));
+  },
+
+  // An AI draft of one chapter's summary. It is not used until the teacher approves it.
+  apiTeacherAiSummary: (ctx, bookId, chapterId) => {
+    const book = ownBook(ctx, bookId);
+    const chapter = find(ctx.db, 'chapters', 'id = {:id} && book = {:b}', { id: text(chapterId), b: book.id });
+    if (!chapter) fail('No such chapter.', 404);
+    const draft = require(`${__hooks}/ai_lib.js`).summary(ctx, chapter.getString('title'), paragraphsOf(ctx.db, chapter.id).join('\n\n'));
+    saveSummary(ctx.db, book, chapter, draft, false);
+    return { chapter: chapter.id, text: draft, approved: false };
+  },
+
+  // The teacher's own wording (or the draft as it is), approved. An empty text removes the summary.
+  apiTeacherSummarySave: (ctx, bookId, chapterId, words) => {
+    const book = ownBook(ctx, bookId);
+    const chapter = find(ctx.db, 'chapters', 'id = {:id} && book = {:b}', { id: text(chapterId), b: book.id });
+    if (!chapter) fail('No such chapter.', 404);
+    const body = text(words);
+    if (body.length > 2000) fail('A summary can be 2000 letters at most.');
+    saveSummary(ctx.db, book, chapter, body, true);
+    return { saved: true };
+  },
+
+  apiTeacherSummaryApproveAll: (ctx, bookId) => {
+    const book = ownBook(ctx, bookId);
+    let n = 0;
+    list(ctx.db, 'summaries', 'book = {:b} && approved = false', { b: book.id }).forEach(s => { s.set('approved', true); ctx.db.save(s); n++; });
+    return { approved: n };
+  },
+
+  /* ----- teacher: marking written answers ----- */
+
+  // AI marks for one question in one class. Marks the teacher set are left alone. Only anonymous, numbered answers are sent.
+  apiTeacherAiMark: (ctx, classId, checkpointId) => {
+    const cls = ra.ownClass(ctx, classId);
+    const rec = find(ctx.db, 'checkpoints', 'id = {:id}', { id: text(checkpointId) });
+    if (!rec) fail('No such question.', 404);
+    const book = ownBook(ctx, rec.getString('book'));
+    if (rec.getString('kind') === 'mc') fail('Multiple choice is already marked.');
+    const rows = list(ctx.db, 'responses', 'checkpoint = {:c} && class = {:k}', { c: rec.id, k: cls.id }, 'created').filter(r => r.getString('markBy') !== 'teacher' && !r.getString('mark'));
+    if (!rows.length) return { marked: 0 };
+    const chapter = ctx.db.findRecordById('chapters', rec.getString('chapter'));
+    const chapterBody = paragraphsOf(ctx.db, chapter.id).join('\n').slice(0, 40000);
+    const story = summariesBefore(ctx.db, book.id, chapter).lines.concat(['This chapter:', chapterBody]).join('\n');
+    const roster = list(ctx.db, 'students', 'class = {:c}', { c: cls.id }).map(st => st.getString('name'));
+    const ai = require(`${__hooks}/ai_lib.js`);
+    let marked = 0;
+    for (let from = 0; from < rows.length; from += 30) {
+      const batch = rows.slice(from, from + 30);
+      const marks = ai.mark(ctx, { question: rec.getString('prompt'), suggested: rec.getString('model'), story: story, answers: batch.map(r => anonymous(r.getString('answer'), roster, story)) });
+      marks.forEach(m => {
+        const r = find(ctx.db, 'responses', 'id = {:id}', { id: batch[m.i].id });
+        // the student may have changed the answer while the AI was reading it
+        if (!r || r.getString('answer') !== batch[m.i].getString('answer') || r.getString('markBy') === 'teacher') return;
+        r.set('mark', m.mark); r.set('note', m.note); r.set('markBy', 'ai');
+        ctx.db.save(r);
+        marked++;
+      });
+    }
+    return { marked: marked };
+  },
+
+  // The teacher's own mark: 'full', 'partial', 'none', or '' to clear.
+  apiTeacherMark: (ctx, classId, responseId, value) => {
+    const cls = ra.ownClass(ctx, classId);
+    const r = find(ctx.db, 'responses', 'id = {:id} && class = {:k}', { id: text(responseId), k: cls.id });
+    if (!r) fail('No such answer.', 404);
+    const m = text(value);
+    if (['full', 'partial', 'none', ''].indexOf(m) < 0) fail('That is not a mark.');
+    r.set('mark', m); r.set('markBy', m ? 'teacher' : ''); r.set('note', '');
+    ctx.db.save(r);
+    return true;
   },
 
   /* ----- teacher: live ----- */
@@ -176,7 +291,7 @@ const API = {
         v.answers = [];
         rows.forEach(r => {
           if (v.kind === 'mc') { const i = Number(r.getString('answer')); if (i >= 0 && i < v.counts.length) v.counts[i]++; }
-          else v.answers.push({ name: names[r.getString('student')] || '?', answer: r.getString('answer') });
+          else v.answers.push({ id: r.id, name: names[r.getString('student')] || '?', answer: r.getString('answer'), mark: r.getString('mark'), note: r.getString('note'), markBy: r.getString('markBy') });
         });
         out.open = v;
       }
@@ -218,7 +333,7 @@ const API = {
       v.correct = 0;
       v.answers = rows.map(r => {
         if (v.kind === 'mc') { const i = Number(r.getString('answer')); if (i >= 0 && i < v.counts.length) v.counts[i]++; if (r.getBool('correct')) v.correct++; }
-        return { name: names[r.getString('student')] || '?', answer: v.kind === 'mc' ? (v.options[Number(r.getString('answer'))] || '') : r.getString('answer'), correct: r.getBool('correct') };
+        return { id: r.id, name: names[r.getString('student')] || '?', answer: v.kind === 'mc' ? (v.options[Number(r.getString('answer'))] || '') : r.getString('answer'), correct: r.getBool('correct'), mark: r.getString('mark'), note: r.getString('note'), markBy: r.getString('markBy') };
       });
       return v;
     });
@@ -248,6 +363,7 @@ const API = {
     let mine = find(ctx.db, 'responses', 'checkpoint = {:c} && student = {:s}', { c: rec.id, s: me.id });
     if (mine && kind === 'mc') fail('You have already answered this one.', 409);
     if (!mine) { mine = new Record(ctx.db.findCollectionByNameOrId('responses')); mine.set('checkpoint', rec.id); mine.set('student', me.id); mine.set('class', me.section); }
+    if (mine.getString('answer') !== stored) { mine.set('mark', ''); mine.set('note', ''); mine.set('markBy', ''); }
     mine.set('answer', stored); mine.set('correct', correct);
     ctx.db.save(mine);
     return kind === 'mc' ? { saved: true, correct: correct, answer: rec.getInt('answer') } : { saved: true };
@@ -265,6 +381,7 @@ const API = {
   },
 };
 
-const READ_ONLY = ['apiTeacherQuestions', 'apiTeacherAiQuestions', 'apiTeacherLive', 'apiTeacherQuestionResults'];
+// The AI ones are here too: they wait on the internet, so they must not run inside a database transaction.
+const READ_ONLY = ['apiTeacherQuestions', 'apiTeacherAiQuestions', 'apiTeacherLive', 'apiTeacherQuestionResults', 'apiTeacherSummaries', 'apiTeacherAiSummary', 'apiTeacherAiMark'];
 
 module.exports = { API: API, READ_ONLY: READ_ONLY, openFor: openFor, PULSES: PULSES };

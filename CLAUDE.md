@@ -12,7 +12,7 @@ A classroom read-aloud novel study app: the teacher reads (live, recorded, or TT
 - Every collection is locked (all API rules null). The browser only signs in directly; everything else goes through `POST /api/ra/{name}` and `ra_lib.js`, which checks who is asking.
 - Book text is only ever read by teacher routes (`apiTeacher*`). PDF reading and chapter/passage splitting happen in the teacher's browser (`pb_public/ingest.js`, `books.js`); the server only checks and stores what the teacher saves.
 - **Copyright:** students only ever receive the currently released passage (text and audio). Never add a route that returns a whole book to a student.
-- **Privacy:** students have usernames only, no emails. No student data goes to AI or any outside service. AI sees only the book text the teacher uploads. Drawings and photos auto-delete.
+- **Privacy:** students have usernames only, no emails. No student data goes to AI or any outside service, with one exception the teacher approved (Dec 2026): when the teacher presses **Mark with AI**, the written answers to that question are sent anonymously and numbered, with emails, long numbers and classmates' names removed. Never send names, usernames, ids or anything else about students, and never send answers without that button. Otherwise AI sees only the book text the teacher uploads. Drawings and photos auto-delete.
 - PocketBase hooks cannot see top-level variables: load libraries with `require` inside the handler.
 - Never name a form input `id`: it hides the form's own `id` (this broke the first login screen).
 - A password change makes the old sign-in token stop working, so the page signs in again after it.

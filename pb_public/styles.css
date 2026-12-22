@@ -95,7 +95,7 @@ body.projector .rtext { max-width: 38em; font-size: calc(var(--rsize) * 1.5); }
 .reader[data-hl] .w.hl-word { background: var(--rink); color: var(--rbg); text-decoration: none; box-shadow: none; border-radius: 4px; }
 
 /* word tools */
-.reader .w { cursor: pointer; }
+.reader .w.tap, .reader.pick .w { cursor: pointer; }
 .reader .w.tapped { outline: 2px solid var(--accent, #2a5bd7); outline-offset: 1px; border-radius: 4px; }
 .wsheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; background: #fff; color: #1d2433; border-top: 3px solid #2a5bd7; box-shadow: 0 -6px 24px rgba(0,0,0,.25); padding: 14px 18px 18px; max-width: 42rem; margin: 0 auto; border-radius: 14px 14px 0 0; }
 .wsheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -121,4 +121,10 @@ body.projector .rtext { max-width: 38em; font-size: calc(var(--rsize) * 1.5); }
 .qlist li .bar { display: block; height: 6px; background: #2a5bd7; border-radius: 3px; margin: 2px 0 4px; }
 .pulseboard { gap: 14px; align-items: center; }
 .pulseemoji { font-size: 1.5rem; }
-.qanswers { max-height: 14rem; overflow: auto; }
+.qanswers { max-height: 18rem; overflow: auto; }
+.qrow { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; border-top: 1px solid #d8ddea; padding: 8px 0; }
+.qmarks { flex: none; gap: 4px; }
+.qmarks button.on.mark-full { background: #2e7d46; color: #fff; }
+.qmarks button.on.mark-partial { background: #8a6d00; color: #fff; }
+.qmarks button.on.mark-none { background: #a83a3a; color: #fff; }
+.sumrow textarea { width: 100%; }

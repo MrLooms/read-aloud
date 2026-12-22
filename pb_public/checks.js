@@ -72,11 +72,21 @@
 
   /* ================= the teacher: writing questions ================= */
 
-  let ed = { bookId: '', chapters: [], list: [], ai: false, suggestions: null, suggestChapter: '', working: '', editing: null, chapter: '' };
+  let ed = { bookId: '', chapters: [], list: [], ai: false, suggestions: null, suggestChapter: '', working: '', editing: null, chapter: '', summaries: [], earlier: null, sumOpen: false, sumWorking: '' };
+
+  const suggested = q => q.model ? '<p class="muted">Suggested answer: ' + esc(q.model) + '</p>' : '';
+
+  // one written answer with its mark; the teacher can set or clear it
+  const MARKS = [['full', '✓ Full'], ['partial', '½ Part'], ['none', '✗ No']];
+  function answerRow(a) {
+    return '<div class="qrow"><div><b>' + esc(a.name) + ':</b> ' + esc(a.answer) + (a.note ? '<br><span class="muted">AI: ' + esc(a.note) + '</span>' : '') + '</div><div class="row qmarks">' +
+      MARKS.map(m => '<button type="button" class="secondary small mark-' + m[0] + (a.mark === m[0] ? ' on' : '') + '" data-act="qmark" data-id="' + a.id + '" data-mark="' + (a.mark === m[0] ? '' : m[0]) + '" aria-pressed="' + (a.mark === m[0]) + '">' + m[1] + '</button>').join('') + '</div></div>';
+  }
+  const aiMarkButton = (q, classId, ai) => ai && q.kind !== 'mc' && q.answers.some(a => !a.mark) ? '<button class="small" data-act="qaimark" data-id="' + q.id + '" data-class="' + classId + '">Mark with AI</button>' : '';
 
   function qLine(q) {
     return '<tr><td><span class="muted">' + esc(KIND[q.kind]) + (q.kind === 'infer' && q.afterPara ? ', after paragraph ' + q.afterPara : '') + '</span><br>' + esc(q.prompt) +
-      (q.kind === 'mc' ? '<ol class="qlist" type="A">' + q.options.map((o, i) => '<li' + (i === q.answer ? ' class="good"><b>' : '>') + esc(o) + (i === q.answer ? '</b> ✓' : '') + '</li>').join('') + '</ol>' : '') + '</td>' +
+      (q.kind === 'mc' ? '<ol class="qlist" type="A">' + q.options.map((o, i) => '<li' + (i === q.answer ? ' class="good"><b>' : '>') + esc(o) + (i === q.answer ? '</b> ✓' : '') + '</li>').join('') + '</ol>' : '') + suggested(q) + '</td>' +
       '<td class="row"><button class="secondary small" data-act="qedit" data-id="' + q.id + '">Edit</button><button class="secondary small" data-act="qdel" data-id="' + q.id + '">Remove</button></td></tr>';
   }
 
@@ -87,6 +97,7 @@
       '<div><label for="qkind">Kind</label><select id="qkind">' + Object.keys(KIND).map(k => '<option value="' + k + '"' + (q.kind === k ? ' selected' : '') + '>' + KIND[k] + '</option>').join('') + '</select></div>' +
       '<div id="qparawrap"' + (q.kind === 'infer' ? '' : ' hidden') + '><label for="qpara">Pause after paragraph (0 = ask by hand)</label><input id="qpara" type="number" min="0" max="999" value="' + (q.afterPara || 0) + '" style="width:6em"></div></div>' +
       '<label for="qprompt">Question</label><textarea id="qprompt" rows="2" maxlength="600" required>' + esc(q.prompt) + '</textarea>' +
+      '<div id="qmodelwrap"' + (q.kind === 'mc' ? ' hidden' : '') + '><label for="qmodel">Suggested answer (only you see it)</label><textarea id="qmodel" rows="2" maxlength="1000">' + esc(q.model || '') + '</textarea></div>' +
       '<div id="qoptwrap"' + (q.kind === 'mc' ? '' : ' hidden') + '><label for="qopts">Choices, one per line</label><textarea id="qopts" rows="4">' + esc(opts.join('\n')) + '</textarea>' +
       '<label for="qright">Right answer (line number)</label><input id="qright" type="number" min="1" max="5" value="' + (q.answer + 1) + '" style="width:6em"></div>' +
       '<div class="msg" id="qformmsg"></div><p class="row"><button type="submit">' + (ed.editing ? 'Save changes' : 'Add question') + '</button>' + (ed.editing ? '<button type="button" class="secondary" data-act="qcancel">Cancel</button>' : '') + '</p></form>';
@@ -95,25 +106,43 @@
   function sugHtml() {
     const s = ed.suggestions;
     if (!s.length) return '<div class="notice">The AI had no questions to suggest.</div>';
-    return '<div class="notice"><strong>' + s.length + ' drafts.</strong> Untick any you do not want. Nothing is saved until you add them, and you can edit each one afterwards.</div><table><tbody>' +
+    return '<div class="notice"><strong>' + s.length + ' drafts.</strong> Untick any you do not want. Nothing is saved until you add them, and you can edit each one afterwards.' + (ed.earlier && ed.earlier.total ? ' The AI had approved summaries of ' + ed.earlier.used + ' of the ' + ed.earlier.total + ' earlier chapters.' : '') + '</div><table><tbody>' +
       s.map((q, i) => '<tr><td><input type="checkbox" data-qsug="' + i + '" checked aria-label="Add this question"></td><td><span class="muted">' + esc(KIND[q.kind]) + (q.afterPara ? ', after paragraph ' + q.afterPara : '') + '</span><br>' + esc(q.prompt) +
-        (q.kind === 'mc' ? '<ol class="qlist" type="A">' + q.options.map((o, j) => '<li' + (j === q.answer ? ' class="good"><b>' : '>') + esc(o) + (j === q.answer ? '</b> ✓' : '') + '</li>').join('') + '</ol>' : '') + '</td></tr>').join('') +
+        (q.kind === 'mc' ? '<ol class="qlist" type="A">' + q.options.map((o, j) => '<li' + (j === q.answer ? ' class="good"><b>' : '>') + esc(o) + (j === q.answer ? '</b> ✓' : '') + '</li>').join('') + '</ol>' : '') + suggested(q) + '</td></tr>').join('') +
       '</tbody></table><p class="row"><button data-act="qaddsug">Add the ticked questions</button><button class="secondary" data-act="qcancelsug">Cancel</button></p>';
   }
+
+  function summaryHtml() {
+    const drafts = ed.summaries.filter(s => s.text && !s.approved).length, missing = ed.summaries.filter(s => !s.text).length;
+    return '<details id="sumbox"' + (ed.sumOpen ? ' open' : '') + '><summary><strong>Chapter summaries</strong> (' + ed.summaries.filter(s => s.approved).length + ' of ' + ed.summaries.length + ' approved)</summary>' +
+      '<p class="muted">Short summaries let the AI ask questions that reach back to earlier chapters, and mark answers that mention them, without sending the whole book. ' +
+      'Each chapter\'s text is sent once to write its summary. Only summaries you have approved are used, and only for chapters after them.</p><p class="row">' +
+      (ed.ai && missing ? '<button type="button" data-act="sumall"' + (ed.sumWorking ? ' disabled' : '') + '>Draft the ' + missing + ' missing</button>' : '') +
+      (drafts ? '<button type="button" data-act="sumapprove">Approve all ' + drafts + ' drafts</button>' : '') + ' <span class="muted">' + esc(ed.sumWorking) + '</span></p>' +
+      ed.summaries.map(s => '<div class="sumrow"><label for="sum-' + s.chapter + '">' + esc(s.title) + ' <span class="muted">' + (s.approved ? '✓ approved' : s.text ? 'draft, not used yet' : 'none') + '</span></label>' +
+        '<textarea id="sum-' + s.chapter + '" rows="' + (s.text ? 4 : 1) + '" maxlength="2000">' + esc(s.text) + '</textarea><p class="row">' +
+        '<button type="button" class="secondary small" data-act="sumsave" data-id="' + s.chapter + '">Save and approve</button>' +
+        (ed.ai ? '<button type="button" class="secondary small" data-act="sumdraft" data-id="' + s.chapter + '">Draft with AI</button>' : '') + '</p></div>').join('') + '</details>';
+  }
+
+  async function reloadSummaries() { ed.summaries = await Net.call('apiTeacherSummaries', ed.bookId); paintEditor(); }
 
   function paintEditor() {
     const slot = $('#checkslot');
     if (!slot) return;
     if (document.activeElement && slot.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+    // keep summary wording that was typed but not saved yet
+    const typed = Array.prototype.filter.call(slot.querySelectorAll('.sumrow textarea'), t => t.value !== t.defaultValue).map(t => [t.id, t.value]);
     const byChapter = {};
     ed.list.forEach(q => { (byChapter[q.chapter] = byChapter[q.chapter] || []).push(q); });
     slot.innerHTML = '<div class="card"><h2>Questions</h2><p class="muted">Questions for students during a reading. You open one at a time from the reading console; students never see the right answer before they answer. ' +
       '"Pause and infer" questions stop the reading at the paragraph you choose and ask the class what they think.</p>' +
       (ed.ai ? '<div class="row"><select id="qsugchap" aria-label="Chapter to draft questions for">' + ed.chapters.map(c => '<option value="' + c.id + '"' + (c.id === ed.suggestChapter ? ' selected' : '') + '>' + esc(c.title) + '</option>').join('') + '</select>' +
         '<button data-act="qsuggest"' + (ed.working ? ' disabled' : '') + '>Draft questions with AI</button> <span class="muted">' + esc(ed.working) + '</span></div>' : '') +
-      (ed.suggestions ? sugHtml() : '') +
+      (ed.suggestions ? sugHtml() : '') + summaryHtml() +
       (ed.list.length ? ed.chapters.filter(c => byChapter[c.id]).map(c => '<details><summary><strong>' + esc(c.title) + '</strong> (' + byChapter[c.id].length + ')</summary><table><tbody>' + byChapter[c.id].map(qLine).join('') + '</tbody></table></details>').join('') : '<p class="muted">No questions yet.</p>') +
       '<h3>' + (ed.editing ? 'Edit question' : 'Write a question') + '</h3>' + formHtml() + '</div>';
+    typed.forEach(x => { const t = document.getElementById(x[0]); if (t) t.value = x[1]; });
   }
 
   async function reloadEditor() { ed.list = await Net.call('apiTeacherQuestions', ed.bookId); paintEditor(); }
@@ -122,8 +151,11 @@
     ed = { bookId: bookId, chapters: chapters.map(c => ({ id: c.id, title: c.title })), list: [], ai: false, suggestions: null, suggestChapter: chapters[0] ? chapters[0].id : '', working: '', editing: null, chapter: chapters[0] ? chapters[0].id : '' };
     try { ed.ai = (await Net.call('apiTeacherAiReady')).ready; } catch (e) { /* no AI */ }
     try { ed.list = await Net.call('apiTeacherQuestions', bookId); } catch (e) { /* none */ }
+    try { ed.summaries = await Net.call('apiTeacherSummaries', bookId); } catch (e) { /* none */ }
     paintEditor();
   }
+
+  document.addEventListener('toggle', ev => { if (ev.target.id === 'sumbox') ed.sumOpen = ev.target.open; }, true);
 
   document.addEventListener('change', ev => {
     if (ev.target.id === 'qkind') {
@@ -131,6 +163,7 @@
       const w = $('#qparawrap'), o = $('#qoptwrap');
       if (w) w.hidden = k !== 'infer';
       if (o) o.hidden = k !== 'mc';
+      const m = $('#qmodelwrap'); if (m) m.hidden = k === 'mc';
     }
   });
 
@@ -149,12 +182,15 @@
       '<button class="secondary small" data-act="pulsereset">Clear</button></div>' +
       (['confused'].some(k => live.pulse[k] > 0) ? '<p class="muted">Confused: ' + esc(live.pulseNames.confused.join(', ')) + '</p>' : '');
     const open = live.open;
+    const key = JSON.stringify([open, live.total]);
+    if (key === cs.painted) return;
+    cs.painted = key;
     const here = cs.list.filter(q => q.chapter === cs.chapterId);
     if (open) {
       qc.innerHTML = '<div class="notice"><strong>Open now:</strong> ' + esc(open.prompt) + ' <span class="muted">(' + open.count + ' of ' + live.total + ' answered)</span>' +
         (open.kind === 'mc' ? '<ol class="qlist" type="A">' + open.options.map((o, i) => '<li' + (i === open.answer ? ' class="good"' : '') + '>' + esc(o) + (i === open.answer ? ' ✓' : '') + ' <b>' + open.counts[i] + '</b><span class="bar" style="width:' + (open.count ? Math.round(open.counts[i] / open.count * 100) : 0) + '%"></span></li>').join('') + '</ol>'
-          : '<div class="qanswers">' + open.answers.map(a => '<p><b>' + esc(a.name) + ':</b> ' + esc(a.answer) + '</p>').join('') + '</div>') +
-        '<p class="row"><button data-act="qclose">Close the question</button></p></div>';
+          : suggested(open) + '<div class="qanswers">' + open.answers.map(answerRow).join('') + '</div>') +
+        '<p class="row"><button data-act="qclose">Close the question</button>' + aiMarkButton(open, cs.classId, cs.ai) + '</p></div>';
     } else if (!here.length) qc.innerHTML = '<p class="muted">No questions written for this chapter. Add them on the book\'s page.</p>';
     else qc.innerHTML = '<table><tbody>' + here.map(q => '<tr><td><span class="muted">' + esc(KIND[q.kind]) + (q.afterPara ? ', pauses after paragraph ' + q.afterPara : '') + '</span><br>' + esc(q.prompt) + '</td><td><button class="small" data-act="qask" data-id="' + q.id + '">Ask now</button></td></tr>').join('') + '</tbody></table>';
   }
@@ -184,8 +220,9 @@
 
   async function mountConsole(classId, bookId, chapterId) {
     stopConsole();
-    cs = { classId: classId, bookId: bookId, chapterId: chapterId, list: [], open: null, asked: {}, lastPos: null, timer: null, timer2: null };
+    cs = { ai: false, painted: '', classId: classId, bookId: bookId, chapterId: chapterId, list: [], open: null, asked: {}, lastPos: null, timer: null, timer2: null };
     try { cs.list = await Net.call('apiTeacherQuestions', bookId); } catch (e) { /* none */ }
+    try { const r = await Net.call('apiTeacherAiReady'); if (cs) cs.ai = r.ready; } catch (e) { /* no AI */ }
     await poll();
     cs.timer = setInterval(poll, 2500);
     cs.timer2 = setInterval(watchPosition, 300);
@@ -206,17 +243,21 @@
 
   async function showResults(classId) {
     const body = $('#resultbody');
-    body.innerHTML = '<p class="muted">Loading…</p>';
+    if (!body.firstChild) body.innerHTML = '<p class="muted">Loading…</p>';
+    const openIds = Array.prototype.map.call(body.querySelectorAll('details[open]'), d => d.dataset.q);
     try {
+      let ai = false;
+      try { ai = (await Net.call('apiTeacherAiReady')).ready; } catch (e) { /* no AI */ }
       const rows = (await Net.call('apiTeacherQuestionResults', classId, $('#rbook').value)).filter(q => q.count > 0);
       if (!rows.length) { body.innerHTML = '<p class="muted">No answers yet from this class for that book.</p>'; return; }
       let chap = '';
       body.innerHTML = rows.map(q => {
         const head = q.chapterTitle !== chap ? '<h3>' + esc(q.chapterTitle) + '</h3>' : '';
         chap = q.chapterTitle;
-        return head + '<details><summary>' + esc(q.prompt) + ' <span class="muted">(' + q.count + ' of ' + q.total + (q.kind === 'mc' ? ', ' + q.correct + ' right' : '') + ')</span></summary>' +
+        return head + '<details data-q="' + q.id + '"' + (openIds.indexOf(q.id) >= 0 ? ' open' : '') + '><summary>' + esc(q.prompt) + ' <span class="muted">(' + q.count + ' of ' + q.total + (q.kind === 'mc' ? ', ' + q.correct + ' right' : ', ' + q.answers.filter(a => a.mark).length + ' marked') + ')</span></summary>' + suggested(q) +
           (q.kind === 'mc' ? '<ol class="qlist" type="A">' + q.options.map((o, i) => '<li' + (i === q.answer ? ' class="good"' : '') + '>' + esc(o) + (i === q.answer ? ' ✓' : '') + ' <b>' + q.counts[i] + '</b></li>').join('') + '</ol>' : '') +
-          '<table><tbody>' + q.answers.map(a => '<tr><td>' + esc(a.name) + '</td><td>' + esc(a.answer) + (q.kind === 'mc' ? (a.correct ? ' <span class="good">✓</span>' : ' ✗') : '') + '</td></tr>').join('') + '</tbody></table></details>';
+          (q.kind === 'mc' ? '<table><tbody>' + q.answers.map(a => '<tr><td>' + esc(a.name) + '</td><td>' + esc(a.answer) + (a.correct ? ' <span class="good">✓</span>' : ' ✗') + '</td></tr>').join('') + '</tbody></table>'
+            : q.answers.map(answerRow).join('') + '<p>' + aiMarkButton(q, classId, ai) + '</p>') + '</details>';
       }).join('');
     } catch (e) { body.innerHTML = '<div class="error">' + esc(e.message) + '</div>'; }
   }
@@ -231,7 +272,7 @@
     },
     async qsuggest() {
       ed.suggestChapter = $('#qsugchap').value; ed.working = 'Asking the AI…'; paintEditor();
-      try { ed.suggestions = (await Net.call('apiTeacherAiQuestions', ed.bookId, ed.suggestChapter)).suggestions; } catch (e) { alert(e.message); }
+      try { const r = await Net.call('apiTeacherAiQuestions', ed.bookId, ed.suggestChapter); ed.suggestions = r.suggestions; ed.earlier = r.earlier; } catch (e) { alert(e.message); }
       ed.working = ''; paintEditor();
     },
     async qcancelsug() { ed.suggestions = null; paintEditor(); },
@@ -249,12 +290,43 @@
     async qclose() { await ask(''); },
     async pulsereset() { await Net.call('apiTeacherPulseReset', cs.classId); await poll(); },
     async showresults(b) { await showResults(b.dataset.id); },
+    async qmark(b) {
+      const classId = cs && b.closest('#checkscard') ? cs.classId : $('[data-act=showresults]').dataset.id;
+      await Net.call('apiTeacherMark', classId, b.dataset.id, b.dataset.mark);
+      if (b.closest('#checkscard')) await poll(); else await showResults(classId);
+    },
+    async qaimark(b) {
+      const inConsole = !!b.closest('#checkscard'), classId = b.dataset.class;
+      b.disabled = true; b.textContent = 'Marking…';
+      try { await Net.call('apiTeacherAiMark', classId, b.dataset.id); }
+      catch (e) { alert(e.message); b.disabled = false; b.textContent = 'Mark with AI'; return; }
+      if (inConsole) { cs.painted = ''; await poll(); } else await showResults(classId);
+    },
+    async sumdraft(b) {
+      ed.sumOpen = true; b.disabled = true; b.textContent = 'Asking the AI…';
+      try { await Net.call('apiTeacherAiSummary', ed.bookId, b.dataset.id); } catch (e) { alert(e.message); }
+      await reloadSummaries();
+    },
+    async sumall() {
+      const todo = ed.summaries.filter(s => !s.text);
+      ed.sumOpen = true;
+      for (let i = 0; i < todo.length; i++) {
+        if (!$('#checkslot')) return;                                  // left the page
+        ed.sumWorking = 'Drafting ' + (i + 1) + ' of ' + todo.length + '…'; paintEditor();
+        try { await Net.call('apiTeacherAiSummary', ed.bookId, todo[i].chapter); } catch (e) { alert(e.message); break; }
+        ed.summaries = await Net.call('apiTeacherSummaries', ed.bookId);
+      }
+      ed.sumWorking = ''; await reloadSummaries();
+    },
+    async sumsave(b) { ed.sumOpen = true; await Net.call('apiTeacherSummarySave', ed.bookId, b.dataset.id, $('#sum-' + b.dataset.id).value); b.blur(); await reloadSummaries(); },
+    async sumapprove() { ed.sumOpen = true; await Net.call('apiTeacherSummaryApproveAll', ed.bookId); await reloadSummaries(); },
   };
   const forms = {
     async qform(form) {
       const msg = $('#qformmsg');
       const kind = $('#qkind').value;
       const q = { id: ed.editing ? ed.editing.id : '', kind: kind, prompt: $('#qprompt').value, afterPara: Number($('#qpara').value) || 0 };
+      if (kind !== 'mc') q.model = $('#qmodel').value;
       if (kind === 'mc') { q.options = $('#qopts').value.split('\n').map(x => x.trim()).filter(Boolean); q.answer = Number($('#qright').value) - 1; }
       try {
         const saved = await Net.call('apiTeacherQuestionSave', ed.bookId, $('#qchap').value, q);

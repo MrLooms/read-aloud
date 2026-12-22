@@ -14,7 +14,15 @@ const fake = http.createServer((req, res) => {
   let raw = '';
   req.on('data', d => { raw += d; });
   req.on('end', () => {
-    seen.push(JSON.parse(raw));
+    const body = JSON.parse(raw);
+    seen.push(body);
+    const props = body.output_config.format.schema.properties;
+    const send = obj => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(obj) }] })); };
+    if (props.summary) return send({ summary: 'Anya counts gulls  to keep calm.' });
+    if (props.marks) {
+      const lines = body.messages[0].content.split('Student answers:\n')[1].split('\n');
+      return send({ marks: lines.map((l, i) => ({ number: i + 1, mark: /calm|nerv/.test(l) ? 'full' : 'none', note: 'Because.' })).concat([{ number: 99, mark: 'full', note: 'nobody' }]) });
+    }
     const questions = [
       { kind: 'mc', prompt: 'Who counted the gulls?', options: ['Anya', 'Jules', 'Mira'], answer: 0, afterParagraph: 0 },
       { kind: 'infer', prompt: 'Why does counting help?', options: [], answer: 0, afterParagraph: 2 },
@@ -146,6 +154,58 @@ try {
   check('another teacher cannot ask the AI about my book', (await call(t2, 'apiTeacherAiQuestions', book.id, ch1.id)).status === 404);
   const bulk = await call(t1, 'apiTeacherQuestionsSave', book.id, ch1.id, sug);
   check('approved drafts are saved', bulk.data.result.saved === 3 && (await call(t1, 'apiTeacherQuestions', book.id)).data.result.length === 7);
+
+  // --- suggested answers, summaries, marking
+  const ai2 = await call(t1, 'apiTeacherQuestionSave', book.id, ch1.id, { kind: 'short', prompt: 'Why does Anya count?', model: 'It keeps her calm.' });
+  const q4 = ai2.data.result;
+  check('a written question keeps a suggested answer', q4.model === 'It keeps her calm.', ai2.data);
+  check('students never receive the suggested answer', await (async () => {
+    await call(t1, 'apiTeacherSessionControl', c1.id, 'release', ch1.id, true);
+    await call(t1, 'apiTeacherAsk', c1.id, q4.id);
+    const seenByAlex = JSON.stringify((await call(alex, 'apiStudentSession', '', '')).data.result);
+    return seenByAlex.includes(q4.id) && !seenByAlex.includes('keeps her calm');
+  })());
+  await call(alex, 'apiStudentAnswer', q4.id, 'she is nervus, ask Cam, mail me at a.b@c.com');
+  await call(cam, 'apiStudentAnswer', q4.id, 'no idea, call 613-555-0100');
+
+  check('a student cannot mark or summarise', [401, 403].includes((await call(alex, 'apiTeacherAiMark', c1.id, q4.id)).status) && [401, 403].includes((await call(alex, 'apiTeacherAiSummary', book.id, ch1.id)).status));
+  check('another teacher cannot mark my class', (await call(t2, 'apiTeacherAiMark', c1.id, q4.id)).status === 404);
+  check('multiple choice is not sent for marking', (await call(t1, 'apiTeacherAiMark', c1.id, (await call(t1, 'apiTeacherQuestionSave', book.id, ch1.id, mc)).data.result.id)).status === 400);
+
+  const sum = await call(t1, 'apiTeacherAiSummary', book.id, ch1.id);
+  check('a summary is drafted, not yet approved', sum.data.result.text === 'Anya counts gulls to keep calm.' && sum.data.result.approved === false, sum.data);
+  seen.length = 0;
+  const qs2 = await call(t1, 'apiTeacherAiQuestions', book.id, ch2.id);
+  check('an unapproved summary is not used', qs2.data.result.earlier.used === 0 && qs2.data.result.earlier.total === 1 && !seen[0].messages[0].content.includes('to keep calm'), qs2.data);
+  check('approve all approves the drafts', (await call(t1, 'apiTeacherSummaryApproveAll', book.id)).data.result.approved === 1);
+  seen.length = 0;
+  const qs3 = await call(t1, 'apiTeacherAiQuestions', book.id, ch2.id);
+  check('later questions get the approved summary of the earlier chapter', qs3.data.result.earlier.used === 1 && seen[0].messages[0].content.includes('to keep calm'), qs3.data);
+  await call(t1, 'apiTeacherSummarySave', book.id, ch2.id, 'SECRET LATER EVENTS');
+  seen.length = 0;
+  await call(t1, 'apiTeacherAiQuestions', book.id, ch1.id);
+  check('questions for a chapter never see later summaries', !seen[0].messages[0].content.includes('SECRET'));
+  const sums = (await call(t1, 'apiTeacherSummaries', book.id)).data.result;
+  check('the teacher sees every chapter and its summary', sums.length === 2 && sums[1].text === 'SECRET LATER EVENTS' && sums[1].approved === true, sums);
+  check('another teacher cannot read my summaries', (await call(t2, 'apiTeacherSummaries', book.id)).status === 404);
+
+  seen.length = 0;
+  const marked = await call(t1, 'apiTeacherAiMark', c1.id, q4.id);
+  check('the written answers are marked', marked.data.result.marked === 2, marked.data);
+  const out = seen[0].messages[0].content;
+  check('what goes to the AI has no names, emails or numbers', !/Alex|Cam|a\.b@c|613-555/.test(out) && out.includes('[name]') && out.includes('[email]') && out.includes('[number]') && out.includes('It keeps her calm.'), out);
+  const marks = (await call(t1, 'apiTeacherQuestionResults', c1.id, book.id)).data.result.find(r => r.id === q4.id).answers;
+  const am = marks.find(a => a.name === 'Alex W.'), cm = marks.find(a => a.name === 'Cam R.');
+  check('each answer has its mark and note', am.mark === 'full' && cm.mark === 'none' && am.markBy === 'ai' && am.note === 'Because.', marks);
+  check('the stored answer is unchanged', am.answer.includes('a.b@c.com'));
+  check('a student cannot set a mark', [401, 403].includes((await call(cam, 'apiTeacherMark', c1.id, cm.id, 'full')).status));
+  check('an answer of another class cannot be marked', (await call(t1, 'apiTeacherMark', c2.id, cm.id, 'full')).status === 404);
+  await call(t1, 'apiTeacherMark', c1.id, cm.id, 'partial');
+  check('marking again changes nothing already marked', (await call(t1, 'apiTeacherAiMark', c1.id, q4.id)).data.result.marked === 0);
+  await call(alex, 'apiStudentAnswer', q4.id, 'She is calm now.');
+  const after = (await call(t1, 'apiTeacherQuestionResults', c1.id, book.id)).data.result.find(r => r.id === q4.id).answers;
+  check('a changed answer loses its mark; the teacher mark stays', after.find(a => a.name === 'Alex W.').mark === '' && after.find(a => a.name === 'Cam R.').mark === 'partial' && after.find(a => a.name === 'Cam R.').markBy === 'teacher', after);
+  check('students are not sent marks', !JSON.stringify((await call(cam, 'apiStudentSession', '', '')).data.result).includes('"mark"'));
 
   // --- delete
   check('another teacher cannot delete my question', (await call(t2, 'apiTeacherQuestionDelete', book.id, q1.id)).status === 404);

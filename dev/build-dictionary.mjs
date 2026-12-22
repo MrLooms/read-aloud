@@ -11,6 +11,7 @@ const POS = { noun: 'noun', verb: 'verb', adj: 'adjective', adv: 'adverb' };
 
 const lines = f => fs.readFileSync(path.join(src, f), 'latin1').split('\n').filter(l => l && l[0] !== ' ');
 const glossOf = {};
+const common = new Set();          // words written without a capital in at least one meaning (the rest are names)
 for (const p of Object.keys(POS)) for (const l of lines('data.' + p)) {
   const bar = l.indexOf('|');
   if (bar < 0) continue;
@@ -20,6 +21,11 @@ for (const p of Object.keys(POS)) for (const l of lines('data.' + p)) {
   g = g.split(';')[0].replace(/\s*\(.*?\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
   if (g.length > 110) g = g.slice(0, 110).replace(/\s+\S*$/, '') + '…';
   glossOf[p + l.slice(0, 8)] = g;
+  const head = l.slice(0, bar).split(' ');
+  for (let i = 0; i < parseInt(head[3], 16); i++) {
+    const w = head[4 + i * 2].replace(/\(.*\)$/, '');
+    if (w === w.toLowerCase()) common.add(w);
+  }
 }
 
 const entries = {};
@@ -27,6 +33,7 @@ for (const p of Object.keys(POS)) for (const l of lines('index.' + p)) {
   const f = l.split(' ');
   const lemma = f[0];
   if (!/^[a-z]+$/.test(lemma) || lemma.length < 2) continue;      // single plain words only
+  if (!common.has(lemma)) continue;                                // no proper names
   const nsyn = Number(f[2]), nptr = Number(f[3]);
   const offsets = f.slice(6 + nptr);                                // after pos, synset_cnt, p_cnt, ptrs, sense_cnt, tagsense_cnt
   const tagged = Number(f[5 + nptr]);

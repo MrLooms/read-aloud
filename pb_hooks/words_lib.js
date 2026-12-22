@@ -33,17 +33,74 @@ function bases(key) {
 // Irregular forms the endings above cannot find.
 const IRREGULAR = { went: 'go', gone: 'go', saw: 'see', seen: 'see', took: 'take', taken: 'take', came: 'come', ran: 'run', made: 'make', said: 'say', got: 'get', gave: 'give', given: 'give', knew: 'know', known: 'know', thought: 'think', told: 'tell', found: 'find', felt: 'feel', left: 'leave', kept: 'keep', held: 'hold', brought: 'bring', began: 'begin', begun: 'begin', wrote: 'write', written: 'write', stood: 'stand', heard: 'hear', met: 'meet', sat: 'sit', spoke: 'speak', spoken: 'speak', fell: 'fall', fallen: 'fall', grew: 'grow', grown: 'grow', threw: 'throw', thrown: 'throw', flew: 'fly', flown: 'fly', drew: 'draw', drawn: 'draw', broke: 'break', broken: 'break', chose: 'choose', chosen: 'choose', rose: 'rise', risen: 'rise', woke: 'wake', swam: 'swim', sang: 'sing', sung: 'sing', hid: 'hide', hidden: 'hide', bit: 'bite', bitten: 'bite', caught: 'catch', taught: 'teach', fought: 'fight', bought: 'buy', sought: 'seek', slept: 'sleep', swept: 'sweep', crept: 'creep', wept: 'weep', built: 'build', sent: 'send', spent: 'spend', lent: 'lend', bent: 'bend', lost: 'lose', led: 'lead', fed: 'feed', fled: 'flee', sold: 'sell', shook: 'shake', shaken: 'shake', stole: 'steal', stolen: 'steal', froze: 'freeze', frozen: 'freeze', wore: 'wear', worn: 'wear', tore: 'tear', torn: 'tear', swore: 'swear', drove: 'drive', driven: 'drive', rode: 'ride', ridden: 'ride', ate: 'eat', eaten: 'eat', drank: 'drink', drunk: 'drink', children: 'child', men: 'man', women: 'woman', feet: 'foot', teeth: 'tooth', mice: 'mouse', geese: 'goose', people: 'person', wolves: 'wolf', knives: 'knife', lives: 'life', leaves: 'leaf', shelves: 'shelf', better: 'good', best: 'good', worse: 'bad', worst: 'bad' };
 
+// Little words nobody needs explained: articles, pronouns, prepositions, joining words, "be", "have", "do" and the like.
+const STOP = {};
+('a an the and or nor but so yet if then than because as while although though unless until since when whenever where wherever whether ' +
+ 'of to in on at by for from with without within into onto upon out off over under up down about above below between among through during before after against toward towards around near beside behind beyond past across along ' +
+ 'i me my mine myself we us our ours ourselves you your yours yourself yourselves he him his himself she her hers herself it its itself they them their theirs themselves one ones ' +
+ 'this that these those here there who whom whose which what how why ' +
+ 'am is are was were be been being isn\'t aren\'t wasn\'t weren\'t have has had having haven\'t hasn\'t hadn\'t do does did doing done don\'t doesn\'t didn\'t ' +
+ 'will would shall should can could may might must won\'t wouldn\'t shan\'t shouldn\'t can\'t cannot couldn\'t mightn\'t mustn\'t ought let let\'s ' +
+ 'not no yes oh ok okay all any both each every few more most other some such only own same too very just also even still again once ever never always often soon now then well much many ' +
+ 'i\'m i\'ve i\'ll i\'d you\'re you\'ve you\'ll you\'d he\'s he\'ll he\'d she\'s she\'ll she\'d it\'s it\'ll we\'re we\'ve we\'ll we\'d they\'re they\'ve they\'ll they\'d that\'s there\'s here\'s what\'s who\'s ' +
+ 'mr mrs ms dr sir etc else either neither another anyone anything everyone everything someone something nobody nothing none enough quite rather really perhaps maybe almost already yet'
+).split(' ').forEach(w => { STOP[w] = true; });
+
+// Words that only ever appear with a capital in this chapter, at least once in the middle of a sentence, are names.
+function namesIn(body) {
+  const lower = {}, midCapital = {};
+  String(body).split(/\n{2,}/).forEach(p => {
+    let start = true;
+    p.split(/\s+/).forEach(t => {
+      if (!t) return;
+      const key = wordKey(t);
+      if (key) {
+        if (/^[^A-Za-z\u00c0-\u024f]*[A-Z\u00c0-\u00de]/.test(t)) { if (!start) midCapital[key] = true; }
+        else lower[key] = true;
+      }
+      start = /[.!?\u2026]["'\u201d\u2019)\]]*$/.test(t) || /^["'\u201c\u2018(\[]*$/.test(t) && start;
+    });
+  });
+  const names = {};
+  Object.keys(midCapital).forEach(k => { if (!lower[k]) names[k] = true; });
+  return names;
+}
+
+// The words of a chapter a student can tap: those the teacher defined, and other dictionary words that are not little words or names.
+// Worked out once per chapter and remembered (the word list's version number is part of the key, so changing the list starts again).
+function tappableIn(db, bookId, chapterId, body) {
+  const name = 'tap:' + chapterId + ':' + Number($app.store().get('tapv:' + bookId) || 0) + ':' + body.length;
+  const kept = $app.store().get(name);
+  if (typeof kept === 'string') return JSON.parse(kept);
+  const own = {};
+  list(db, 'vocab', 'book = {:b}', { b: bookId }).forEach(v => { own[v.getString('word')] = true; });
+  const names = namesIn(body);
+  const cache = {};
+  const out = Object.keys(tokenSet(body)).filter(key => {
+    if (bases(key).some(b => own[b])) return true;
+    if (STOP[key] || names[key]) return false;
+    return !!dictionaryLookup(key, cache);
+  });
+  $app.store().set(name, JSON.stringify(out));
+  return out;
+}
+function changed(bookId) { $app.store().set('tapv:' + bookId, Number($app.store().get('tapv:' + bookId) || 0) + 1); }
+
 // The bundled dictionary (Princeton WordNet, built by dev/build-dictionary.mjs). Files are split by the first two letters and kept in memory once read.
-function dictionaryLookup(key) {
+function dictionaryLookup(key, cache) {
+  const seen = cache || {};
   const entryOf = k => {
     if (k.length < 2) return null;
+    const two = k.slice(0, 2);
+    if (seen[two]) return seen[two][k] === undefined ? null : seen[two][k];
     const name = 'dict:' + k.slice(0, 2);
     let raw = $app.store().get(name);          // kept as text: the store is shared by every worker, and plain text is safe to share
     if (typeof raw !== 'string') {
       try { raw = toString($os.readFile(`${__hooks}/dict/${k.slice(0, 2)}.json`)); } catch (err) { raw = '{}'; }
       $app.store().set(name, raw);
     }
-    const hit = JSON.parse(raw)[k];
+    seen[two] = JSON.parse(raw);
+    const hit = seen[two][k];
     return hit === undefined ? null : hit;
   };
   const tried = [key].concat(IRREGULAR[key] ? [IRREGULAR[key]] : [], bases(key).slice(1));
@@ -122,6 +179,7 @@ const API = {
       ctx.db.save(rec);
       saved++;
     });
+    changed(book.id);
     return { saved: saved };
   },
 
@@ -130,6 +188,7 @@ const API = {
     const rec = find(ctx.db, 'vocab', 'id = {:id} && book = {:b}', { id: text(id), b: book.id });
     if (!rec) fail('No such word.', 404);
     ctx.db.delete(rec);
+    changed(book.id);
     return true;
   },
 
@@ -172,8 +231,8 @@ const API = {
     const key = wordKey(word);
     if (!key) fail('That is not a word.');
     let chapter = '';
-    readableChapters(ctx.db, s).forEach(id => { if (!chapter && tokenSet(chapterText(ctx.db, id))[key]) chapter = id; });
-    if (!chapter) fail('That word is not in the chapter.', 404);
+    readableChapters(ctx.db, s).forEach(id => { if (!chapter && tappableIn(ctx.db, s.getString('book'), id, chapterText(ctx.db, id)).indexOf(key) >= 0) chapter = id; });
+    if (!chapter) fail('There is no word help for that word.', 404);
     const since = new Date(Date.now() - 30000).toISOString().replace('T', ' ');
     if (!find(ctx.db, 'lookups', 'student = {:s} && chapter = {:c} && word = {:w} && created > {:t}', { s: me.id, c: chapter, w: key, t: since })) {
       const rec = new Record(ctx.db.findCollectionByNameOrId('lookups'));
@@ -199,6 +258,7 @@ const API = {
     const key = wordKey(word);
     if (!key) fail('That is not a word.');
     const book = s.getString('book');
+    if (!readableChapters(ctx.db, s).some(id => tappableIn(ctx.db, book, id, chapterText(ctx.db, id)).indexOf(key) >= 0)) fail('There is no word help for that word.', 404);
     if (find(ctx.db, 'glossary', 'student = {:s} && book = {:b} && word = {:w}', { s: me.id, b: book, w: key })) return { saved: true };
     if (list(ctx.db, 'glossary', 'student = {:s}', { s: me.id }).length >= MAX_GLOSSARY) fail('Your word list is full. Remove some words first.');
     const bookRec = ctx.db.findRecordById('books', book);
@@ -220,4 +280,4 @@ const API = {
 
 const READ_ONLY = ['apiTeacherVocab', 'apiTeacherAiVocab', 'apiTeacherLookups', 'apiStudentGlossary'];
 
-module.exports = { API: API, READ_ONLY: READ_ONLY, wordKey: wordKey, bases: bases };
+module.exports = { API: API, READ_ONLY: READ_ONLY, wordKey: wordKey, bases: bases, tappableIn: tappableIn };
