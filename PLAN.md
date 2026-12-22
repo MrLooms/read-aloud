@@ -210,7 +210,7 @@ None blocking. Phase 6 needs an audio-sidecar decision, see section 3 addendum.
 - **Server health:** the Skyfray notes say the server had random restarts, bad downloads and a memory-test warning. Before installing anything new on it: MemTest86 four clean passes, a fresh backup, install outside class time. Same rules as `voice/README.md`.
 - **Headphones:** each student's Chromebook plays the passage audio itself, synced to the session clock (drift correction by nudging playback rate or seeking when off by more than ~150 ms). Room speakers become optional. Audio is fetched per passage and cached in the browser, so 30 devices do not stream live.
 
-## 13. Student screen redesign (pieces 1 and 2 built)
+## 13. Student screen redesign (all six pieces built)
 
 Chosen from dev/mockups/student-views.html: layout B (tabs beside the text, reactions under it).
 
