@@ -87,6 +87,24 @@ check('a stretch that is just one recording needs only that file', one.files.len
   check('a recording that is not in the book is named as unmatched', junk.unmatched[0] === 'Bonus.mp3' && junk.maps.length === 0, junk.unmatched);
 }
 
+// --- a later recording opens with words that also occur once, early in the book (seen in a real audiobook: it was matched into Part 1
+//     from that stray spot onwards, and froze the highlight there)
+{
+  const whole = [{ id: 'A', title: 'A', text: book.slice(0, 1200).join(' ') }, { id: 'B', title: 'B', text: book.slice(1200).join(' ') }];
+  const rec = (id, h) => ({ id: id, name: id + '.mp3', duration: h.duration, words: h.words.map(w => [w.w, w.start, w.end]) });
+  const first = hear(0, 599), rest = hear(600, 1199), late = hear(2800, 3999, { intro: book.slice(269, 276) });
+  const out = mapBook(whole, [rec('one', first), rec('two', rest), rec('late', late)]);
+  const a = out.maps.find(m => m.chapter === 'A');
+  check('a stray match does not pull a later recording into an earlier part', a.files.join() === 'one,two', a.files);
+  check('the earlier part keeps its own times', Math.abs(a.times[400] - a.times[268] - 132 * 0.4) < 8 && a.times[300] < first.duration, [a.times[268], a.times[300], a.times[400]]);
+  check('the later recording is still found where it belongs', align(book, late.words).from >= 2790, align(book, late.words).from);
+  // the same when the stray spot is in the middle of the recording
+  const middle = hear(2800, 3999);
+  middle.words.splice(500, 0, ...book.slice(269, 276).map((w, i) => ({ w: w, start: middle.words[500].start, end: middle.words[500].start + 0.1 })));
+  const mid = align(book, middle.words);
+  check('a stray spot in the middle of a recording is ignored too', mid.from >= 2790 && mid.to >= 3990, [mid.from, mid.to]);
+}
+
 {
   const m = monotone([0, 1, 2, 3, 900, 5, 6, 7, 0.5, 9, 10]);
   check('stray times are smoothed so times only go forward', m.fixed === 2 && m.times.every((v, i, a) => i === 0 || v >= a[i - 1]) && m.times[4] === 4 && m.times[8] === 8, m);

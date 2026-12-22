@@ -94,6 +94,26 @@ function dp(asr, book, freeStart, freeEnd) {
   return pairs.reverse();
 }
 
+// A recording reads one continuous stretch of the book. Words that only happen to match somewhere else (a phrase repeated later or earlier)
+// must not count: one such stray at the start of a recording once stretched it back over earlier chapters and froze the highlight there.
+// Anchors are grouped with the ones they follow on from, and the biggest group is kept. An anchor follows on when the book has moved about as far
+// as the words heard did, or about as far as the time passed could be read (so a stretch the listener missed does not split the reading).
+const FOLLOW = 150, WORDS_PER_SECOND = 2.6;
+function oneReading(anchors, timeOf) {
+  const runs = [];
+  anchors.forEach(a => {
+    let best = null, bestOff = Infinity;
+    runs.forEach(run => {
+      const last = run[run.length - 1];
+      const moved = a[1] - last[1];
+      const off = Math.min(Math.abs(moved - (a[0] - last[0])), Math.abs(moved - (timeOf(a[0]) - timeOf(last[0])) * WORDS_PER_SECOND));
+      if (off < FOLLOW && off < bestOff) { best = run; bestOff = off; }
+    });
+    if (best) best.push(a); else runs.push([a]);
+  });
+  return runs.reduce((top, run) => (run.length > top.length ? run : top), []);
+}
+
 const GRAM = 4;
 const MAX_DP = 1500000;   // cells: bigger gaps are filled by even spacing instead
 
@@ -127,11 +147,11 @@ function align(bookOrPrepared, heard) {
     const at = seen.get(hw.slice(i, i + GRAM).join(' '));
     if (at !== undefined && at >= 0) hits.push([i, at]);
   }
-  // keep a consistent chain, then drop any anchor that jumps far from its neighbours' pace (a lucky repeat elsewhere in the book)
+  // keep a consistent chain, then only the anchors that belong to one continuous reading
   let anchors = chain(hits);
   if (anchors.length < 3) return { found: false, reason: 'could not find this recording in the book' };
-  const pace = anchors.filter((a, k) => k === 0 || Math.abs((a[1] - anchors[k - 1][1]) - (a[0] - anchors[k - 1][0])) < 400);
-  anchors = pace;
+  anchors = oneReading(anchors, h => ht[h].start);
+  if (anchors.length < 3) return { found: false, reason: 'could not find this recording in the book' };
 
   // 2. matched pairs: every word of every anchor, in order
   const pairs = [];
