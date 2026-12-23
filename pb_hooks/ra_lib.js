@@ -372,6 +372,7 @@ const API = {
     if (wrong) fail(wrong);
     teacher.setPassword(raw(next));
     ctx.db.save(teacher);
+    require(`${__hooks}/sub_lib.js`).cancelAll(ctx.db, teacher.id);
     return true;
   },
 
@@ -567,18 +568,41 @@ const AWAY_NAMES = ['apiStudentAway', 'apiTeacherAway', 'apiTeacherAwayHistory']
 AWAY_NAMES.forEach(name => { API[name] = function () { return require(`${__hooks}/away_lib.js`).API[name].apply(null, arguments); }; });
 const TRACKER_NAMES = ['apiStudentTracker', 'apiStudentTrackerAdd', 'apiStudentTrackerDelete', 'apiTeacherTracker', 'apiTeacherTrackerDelete'];
 TRACKER_NAMES.forEach(name => { API[name] = function () { return require(`${__hooks}/tracker_lib.js`).API[name].apply(null, arguments); }; });
+const SUB_NAMES = ['apiTeacherSubCodes', 'apiTeacherSubCodeMake', 'apiTeacherSubCodeCancel'];
+SUB_NAMES.forEach(name => { API[name] = function () { return require(`${__hooks}/sub_lib.js`).API[name].apply(null, arguments); }; });
 const REPORT_NAMES = ['apiTeacherReport'];
 REPORT_NAMES.forEach(name => { API[name] = function () { return require(`${__hooks}/report_lib.js`).API[name].apply(null, arguments); }; });
 const PAD_NAMES = ['apiStudentPadCode', 'apiStudentPadStop'];
 PAD_NAMES.forEach(name => { API[name] = function () { return require(`${__hooks}/pad_lib.js`).API[name].apply(null, arguments); }; });
 WORD_NAMES.forEach(name => { API[name] = function () { return require(`${__hooks}/words_lib.js`).API[name].apply(null, arguments); }; });
 LIVE_NAMES.forEach(name => { API[name] = function () { return require(`${__hooks}/live_lib.js`).API[name].apply(null, arguments); }; });
-const READ_ONLY = ['apiStudentTracker', 'apiTeacherTracker', 'apiTeacherReport', 'apiTeacherAway', 'apiTeacherAwayHistory', 'apiStudentSketch', 'apiTeacherSketches', 'apiTeacherSketch', 'apiTeacherReactions', 'apiTeacherComments', 'apiTeacherSummaries', 'apiTeacherAiSummary', 'apiTeacherAiMark', 'apiTeacherQuestions', 'apiTeacherAiQuestions', 'apiTeacherLive', 'apiTeacherQuestionResults', 'apiTeacherVocab', 'apiTeacherAiVocab', 'apiTeacherLookups', 'apiStudentGlossary', 'apiTeacherAudioHeard', 'apiTeacherAudioMaps', 'apiTeacherChapterList', 'apiTeacherSession', 'apiStudentSession', 'apiStudentChapter', 'apiMe', 'apiTeacherDash', 'apiTeacherRoster', 'apiOwnerAccounts', 'apiTeacherBooks', 'apiTeacherBook', 'apiTeacherOcrStatus', 'apiTeacherAiReady', 'apiTeacherAiTidy', 'apiTeacherAiChapters'];
+const READ_ONLY = ['apiTeacherSubCodes', 'apiStudentTracker', 'apiTeacherTracker', 'apiTeacherReport', 'apiTeacherAway', 'apiTeacherAwayHistory', 'apiStudentSketch', 'apiTeacherSketches', 'apiTeacherSketch', 'apiTeacherReactions', 'apiTeacherComments', 'apiTeacherSummaries', 'apiTeacherAiSummary', 'apiTeacherAiMark', 'apiTeacherQuestions', 'apiTeacherAiQuestions', 'apiTeacherLive', 'apiTeacherQuestionResults', 'apiTeacherVocab', 'apiTeacherAiVocab', 'apiTeacherLookups', 'apiStudentGlossary', 'apiTeacherAudioHeard', 'apiTeacherAudioMaps', 'apiTeacherChapterList', 'apiTeacherSession', 'apiStudentSession', 'apiStudentChapter', 'apiMe', 'apiTeacherDash', 'apiTeacherRoster', 'apiOwnerAccounts', 'apiTeacherBooks', 'apiTeacherBook', 'apiTeacherOcrStatus', 'apiTeacherAiReady', 'apiTeacherAiTidy', 'apiTeacherAiChapters'];
 
 function reply(e, name, err) {
   if (err && err.userStatus) return e.json(err.userStatus, { message: err.message });
   e.app.logger().error('request failed', 'name', name, 'error', String(err));
   return e.json(500, { message: 'Something went wrong on the server. Please try again.' });
+}
+
+// One function, run as whoever auth is. sub_lib.js uses this too.
+function run(app, name, args, auth) {
+  let result = null, problem = null;
+  const go = db => {
+    try {
+      result = API[name].apply(null, [{ db: db, auth: auth }].concat(args));
+    } catch (err) {
+      problem = err;
+      throw err;
+    }
+  };
+  try {
+    // Anything that changes data happens all at once or not at all.
+    if (READ_ONLY.indexOf(name) >= 0) go(app);
+    else app.runInTransaction(go);
+  } catch (err) {
+    throw problem || err;
+  }
+  return result;
 }
 
 function handle(e) {
@@ -587,27 +611,12 @@ function handle(e) {
   const body = JSON.parse(JSON.stringify(e.requestInfo().body || {}));
   const args = Array.isArray(body.args) ? body.args : [];
   let result = null;
-  let problem = null;
-  const run = db => {
-    try {
-      result = API[name].apply(null, [{ db: db, auth: e.auth }].concat(args));
-    } catch (err) {
-      problem = err;
-      throw err;
-    }
-  };
-  try {
-    // Anything that changes data happens all at once or not at all.
-    if (READ_ONLY.indexOf(name) >= 0) run(e.app);
-    else e.app.runInTransaction(run);
-  } catch (err) {
-    return reply(e, name, problem || err);
-  }
+  try { result = run(e.app, name, args, e.auth); } catch (err) { return reply(e, name, err); }
   return e.json(200, { result: result });
 }
 
 module.exports = {
-  handle: handle,
+  handle: handle, run: run,
   setOneTimePassword: setOneTimePassword,
   find: find, list: list, create: create, fail: fail, text: text,
   currentStudent: currentStudent, requireTeacher: requireTeacher, ownClass: ownClass,

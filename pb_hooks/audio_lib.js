@@ -112,15 +112,19 @@ function serve(e) {
       }
     }
     if (!allowed) return e.json(403, { message: 'That recording is not open to you right now.' });
-    const name = rec.getString('file');
-    const bytes = $os.readFile(`${e.app.dataDir()}/storage/${rec.collection().id}/${rec.id}/${name}`);
-    e.response.header().set('Cache-Control', 'private, max-age=3600');
-    return e.blob(200, TYPES[extensionOf(name)] || 'audio/mpeg', bytes);
+    return sendFile(e, rec);
   } catch (err) {
     if (err && err.userStatus) return e.json(err.userStatus, { message: err.message });
     e.app.logger().error('audio file failed', 'error', String(err));
     return e.json(500, { message: 'Something went wrong on the server.' });
   }
+}
+
+function sendFile(e, rec) {
+  const name = rec.getString('file');
+  const bytes = $os.readFile(`${e.app.dataDir()}/storage/${rec.collection().id}/${rec.id}/${name}`);
+  e.response.header().set('Cache-Control', 'private, max-age=3600');
+  return e.blob(200, TYPES[extensionOf(name)] || 'audio/mpeg', bytes);
 }
 
 function fileIds(map) {
@@ -264,4 +268,4 @@ const API = {
   },
 };
 
-module.exports = { API: API, upload: upload, serve: serve, playerInfo: playerInfo, fileIds: fileIds };
+module.exports = { API: API, upload: upload, serve: serve, playerInfo: playerInfo, fileIds: fileIds, sendFile: sendFile };

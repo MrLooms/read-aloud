@@ -21,8 +21,9 @@
 
   function viewLogin(message, good) {
     // nothing of the last person's is left for the next one on a shared computer
-    if (window.Sketch) Sketch.reset(); if (window.Tracker) Tracker.forget(); if (window.Away) Away.stop(); if (window.Discuss) Discuss.forget(); if (window.Reactions) Reactions.forget(); if (window.Checks) Checks.forgetQuestions();
+    if (window.Sub) Sub.forget(); document.body.classList.remove('sub'); if (window.Sketch) Sketch.reset(); if (window.Tracker) Tracker.forget(); if (window.Away) Away.stop(); if (window.Discuss) Discuss.forget(); if (window.Reactions) Reactions.forget(); if (window.Checks) Checks.forgetQuestions();
     if (state.signup) return viewSignup();
+    if (state.sub) { page(Sub.signInHtml(message), true); $('#subcode').focus(); return; }
     const teacher = state.who === 'teacher';
     page('<h1>Read-Aloud</h1><p class="muted">Sign in to follow along with the class novel.</p>' +
       '<div class="tabs" role="group" aria-label="Who are you?">' +
@@ -34,7 +35,8 @@
       '<label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" required>' +
       '<div id="msg">' + (message ? '<div class="' + (good ? 'notice' : 'error') + '" role="alert">' + esc(message) + '</div>' : '') + '</div>' +
       '<p><button type="submit">Sign in</button></p></form>' +
-      (teacher ? '<p class="muted">New teacher? <button class="link" data-act="signup">Sign up with an invite code</button></p>' : ''), true);
+      (teacher ? '<p class="muted">New teacher? <button class="link" data-act="signup">Sign up with an invite code</button></p>' : '') +
+      '<p class="muted">Substitute teacher? <button class="link" data-act="subscreen">Use a sub code</button></p>', true);
     const input = $('#user'); if (input) input.focus();
   }
 
@@ -90,13 +92,15 @@
         : '<div class="card"><p>No classes yet. Add your first one below.</p></div>') +
       '<div class="card"><h2>Add a class</h2><form id="addclass"><label for="cname">Class name</label><input id="cname" type="text" maxlength="60" required>' +
       '<div id="msg"></div><p><button type="submit">Add class</button></p></form></div>' +
-      Books.listHtml(books) +
+      Books.listHtml(books) + Sub.cardHtml() +
       '<div class="card"><h2>My password</h2><form id="tpw"><label for="cur">Current password</label><input id="cur" type="password" autocomplete="current-password" required>' +
       '<label for="new">New password (8 or more characters)</label><input id="new" type="password" autocomplete="new-password" required>' +
       '<div id="msg2"></div><p><button type="submit">Change password</button></p></form></div>');
+    Sub.mount();
   }
 
   async function viewClass(id, logins) {
+    if (Net.role() === 'sub') return Sub.viewClass(id);
     let r;
     try { r = await Net.call('apiTeacherRoster', id); } catch (e) { return viewTeacher(); }
     const liveCard = await Live.cardHtml(id);
@@ -152,7 +156,8 @@
 
   /* ---------- events ---------- */
 
-  const home = () => (Net.role() === 'teacher' ? viewTeacher() : viewStudent());
+  function subHome() { document.body.classList.add('sub'); return Sub.home().catch(e => viewLogin(e.message)); }
+  const home = () => (Net.role() === 'teacher' ? viewTeacher() : Net.role() === 'sub' ? subHome() : viewStudent());
   // what books.js (and later screens) borrow from this file
   window.RA = { esc: esc, $: $, val: val, page: page, top: top, home: home, viewClass: id => viewClass(id) };
 
@@ -170,12 +175,14 @@
       if (window.Sketch && Sketch.acts[act]) { await Sketch.acts[act](b); return; }
       if (window.Checks && Checks.acts[act]) { await Checks.acts[act](b); return; }
       if (window.Report && Report.acts[act]) { await Report.acts[act](b); return; }
+      if (window.Sub && Sub.acts[act]) { await Sub.acts[act](b); return; }
+      if (act === 'subscreen') { state.sub = true; return viewLogin(); }
       if (window.Tracker && Tracker.acts[act]) { await Tracker.acts[act](b); return; }
       if (act === 'who') { state.who = b.dataset.who; return viewLogin(); }
       if (act === 'signup') { state.signup = true; return viewSignup(); }
-      if (act === 'back') { state.signup = false; return viewLogin(); }
-      if (act === 'signout') { if (Net.role() === 'student') Net.beacon('apiStudentPadStop'); Net.signOut(); state.signup = false; return viewLogin(); }
-      if (act === 'home') return viewTeacher();
+      if (act === 'back') { state.signup = false; state.sub = false; return viewLogin(); }
+      if (act === 'signout') { if (Net.role() === 'sub' && !confirm('Sign out? The code cannot be used again.')) return; state.sub = false; if (Net.role() === 'student') Net.beacon('apiStudentPadStop'); Net.signOut(); state.signup = false; return viewLogin(); }
+      if (act === 'home') return home();
       if (act === 'open') return viewClass(id);
       if (act === 'accounts') return viewAccounts();
       if (act === 'print') return window.print();
@@ -212,6 +219,11 @@
         if (window.Audiobook && Audiobook.forms[f]) return Audiobook.forms[f](ev.target, btn);
         if (window.Words && Words.forms[f]) return Words.forms[f](ev.target, btn);
         if (window.Checks && Checks.forms[f]) return Checks.forms[f](ev.target, btn);
+        if (f === 'subform') {
+          await Net.signInSub(val('#subcode'));
+          state.sub = false;
+          return home();
+        }
         if (f === 'login') {
           await Net.signIn(state.who, val('#user'), val('#pw'));
           return home();
@@ -270,8 +282,8 @@
     }
   });
 
-  Net.onSignedOut = () => viewLogin('You were signed out. Please sign in again.');
+  Net.onSignedOut = () => { state.sub = false; viewLogin('You were signed out. Please sign in again.'); };
   const where = new URLSearchParams(location.search);
-  if (where.get('screen') === 'reading' && Net.signedIn() && Net.role() === 'teacher') Live.openScreen(where.get('class'));
+  if (where.get('screen') === 'reading' && Net.signedIn() && (Net.role() === 'teacher' || Net.role() === 'sub')) { if (Net.role() === 'sub') document.body.classList.add('sub'); Live.openScreen(where.get('class')); }
   else if (Net.signedIn()) home(); else viewLogin();
 })();

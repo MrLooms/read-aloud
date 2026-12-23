@@ -10,14 +10,17 @@
   };
   const problem = (message, status) => Object.assign(new Error(message), { status: status || 0 });
 
+  const isSub = () => !!login && login.role === 'sub';
+  const authHeaders = () => !login ? {} : isSub() ? { 'X-Sub-Token': login.token } : { Authorization: login.token };
+  const route = name => (isSub() ? '/api/ra-sub/' : '/api/ra/') + name;
+
   // Every request has a time limit, so a lost reply can never leave the page waiting forever.
   async function post(url, body, ms) {
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), ms || 20000);
     let res, data;
     try {
-      const headers = { 'Content-Type': 'application/json' };
-      if (login) headers.Authorization = login.token;
+      const headers = Object.assign({ 'Content-Type': 'application/json' }, authHeaders());
       res = await fetch(url, { method: 'POST', headers: headers, body: JSON.stringify(body), signal: abort.signal });
       data = await res.json().catch(() => null);
     } catch (e) {
@@ -35,6 +38,16 @@
     signedIn: () => !!login,
     role: () => (login ? login.role : ''),
     signOut: () => keep(null),
+
+    // a substitute, with the code their teacher made
+    async signInSub(code) {
+      const previous = login;
+      login = null;
+      try {
+        const data = await post('/api/ra-sub/signin', { args: [code] }, 15000);
+        keep({ token: data.result.token, id: '', role: 'sub' });
+      } catch (err) { login = previous; throw err; }
+    },
 
     async signIn(who, identity, password) {
       const collection = who === 'teacher' ? 'teachers' : 'students';
@@ -77,7 +90,8 @@
       const abort = new AbortController();
       const timer = setTimeout(() => abort.abort(), 5 * 60 * 1000);
       let res;
-      try { res = await fetch(url, { headers: login ? { Authorization: login.token } : {}, signal: abort.signal }); }
+      if (isSub()) url = url.replace('/api/ra-audio-file/', '/api/ra-sub-audio/');
+      try { res = await fetch(url, { headers: authHeaders(), signal: abort.signal }); }
       catch (e) { throw problem('Cannot reach the server. Check the internet connection and try again.'); }
       finally { clearTimeout(timer); }
       if (!res.ok) throw problem(res.status === 403 ? 'That recording is not open to you right now.' : 'The recording could not be loaded.', res.status);
@@ -95,11 +109,11 @@
     async call(name) {
       const args = Array.prototype.slice.call(arguments, 1);
       try {
-        const data = await post('/api/ra/' + name, { args: args }, 30000);
+        const data = await post(route(name), { args: args }, 30000);
         return data.result;
       } catch (err) {
         // the sign in ran out (a school day) or the account is gone
-        if ((err.status === 401 || err.status === 403) && login && /auth|sign|token|request/i.test(err.message) && window.Net.onSignedOut) {
+        if (login && (isSub() ? err.status === 401 : (err.status === 401 || err.status === 403) && /auth|sign|token|request/i.test(err.message)) && window.Net.onSignedOut) {
           keep(null);
           window.Net.onSignedOut();
         }

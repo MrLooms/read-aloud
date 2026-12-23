@@ -107,6 +107,14 @@ node dev/check-audio-map.mjs "Akira thought. Not"
 
 **Recording it yourself:** on a saved book, in the Audiobook card, pick a chapter under **Read a chapter yourself** and press **Record**. The chapter's text is on screen: **Start recording**, read, **Pause** if interrupted, **Stop**, listen back, **Send this recording**. Allow the microphone when the browser asks. When the card says it has been listened to, press **Match recordings to the book** and **Save audio**. Your reading then plays for that chapter, even if the audiobook also covers it (your newest one wins). Files are about 2 MB a minute. Recording needs the audiobook listener (above) and a secure address (the https one, or on the server itself).
 
+## A substitute teacher
+
+On your main page, **Sub code** -> **Make a sub code**. The code is shown once. On the sign-in page the sub presses **Use a sub code** and types it. It works once, must be used within 48 hours, and lasts until midnight (server time) of the day it is used. You can make up to five, so leave a spare, and **Cancel** any of them; changing your password cancels them all.
+
+The sub can: open your classes, start a reading, play, pause, move and change chapter, play the audiobook or your recording on their computer, open the Reading screen, ask your questions, and see and show the comments and sketches sent during that reading (with names), plus reactions and time away for it. They cannot delete, mark, add or change students, classes or books, see join codes, reports, past records or word lists, use the AI, or download.
+
+The sub must keep the tab open all day: closing it signs them out and the code is spent. Leave your sub only the code, never your password, and do not put the code where students can read it. Check that your school allows a substitute to see student work.
+
 ## Reading together (live read)
 
 On a class page, **Reading together** remembers where the class is: it preselects the chapter you did not finish, or the one after the last you did. Tick whether students can reread earlier chapters, then **Start reading**. A chapter you did not finish opens where you stopped (**To the start** goes back to its beginning). To read a different chapter, end the reading and start it from here. The console is your control window. Play/Pause (also the space bar), speed, the audiobook and **Reading screen** stay at the top, and a **Next chapter** button appears there when you reach the end of a chapter; below them are four tabs: **Text** (click a line to move the class there; where students reacted), **Responses** (questions, discussion, sketches, with a count of new ones), **Class** (reaction counts, time away, words looked up) and **Settings** (auto-ask, pause on a question, reading settings, **End the reading**).

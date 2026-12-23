@@ -108,7 +108,7 @@
       '</div><div id="cmsg"></div></div>' +
       pane('text', '<p class="muted">Click a line to move the class there.</p>' + Reactions.spotsHtml() + '<div id="rbox"></div>') +
       pane('responses', (window.Checks ? Checks.consoleHtml() : '') + Discuss.consoleHtml() + Sketch.consoleHtml()) +
-      pane('class', Reactions.consoleHtml() + Away.consoleHtml() + (window.Words ? Words.heatCard(classId, data.bookId, data.session.chapter) : '')) +
+      pane('class', Reactions.consoleHtml() + Away.consoleHtml() + (window.Words && Net.role() !== 'sub' ? Words.heatCard(classId, data.bookId, data.session.chapter) : '')) +
       pane('settings', '<div class="card"><h2>While reading</h2>' + (window.Checks ? Checks.settingsHtml() : '') + '</div>' + Reader.prefsHtml() +
         '<p><button class="danger" data-act="liveend" data-id="' + classId + '" data-console="1">End the reading</button></p>') +
       '</div>', false);
