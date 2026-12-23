@@ -19,7 +19,7 @@
       : c.state === 'ended' ? 'Used ' + esc(when(c.used)) : c.state === 'not used yet' ? 'Not used yet, good until ' + esc(when(c.expires)) : esc(c.state === 'expired' ? 'Never used' : 'Cancelled' + (c.used ? ', was used ' + when(c.used) : ''))) +
       '</td><td>' + (c.state === 'in use' || c.state === 'not used yet' ? '<button type="button" class="secondary small" data-act="subcancel" data-id="' + c.id + '">Cancel</button>' : '') + '</td></tr>';
     slot.innerHTML = '<h2>Sub code</h2><p class="muted">For a substitute. They can run your classes until the end of the day: start and control the reading, ask questions, and see and show what students send during it. They cannot delete anything, change accounts or passwords, open reports or past records, or download.</p>' +
-      (fresh ? '<div class="notice"><p>Write this down now. It is shown only once.</p><p class="kcode">' + esc(fresh) + '</p><p>On the sign-in page at <b>' + esc(location.host) + '</b>, press <b>Use a sub code</b> and type it. It works once, within 48 hours.</p></div>' : '') +
+      (fresh ? '<div class="notice"><p>Write this down now. It is shown only once.</p><p class="kcode">' + esc(fresh) + '</p><p>On the sign-in page at <b>' + esc(location.host) + '</b>, press <b>Use a sub code</b> and type it. It works once, within 24 hours.</p></div>' : '') +
       '<p><button type="button" data-act="submake">Make a sub code</button></p>' + (all.length ? '<table><tbody>' + all.map(line).join('') + '</tbody></table>' : '');
   }
 

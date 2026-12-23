@@ -7,7 +7,7 @@ const { fail, find, list, text } = ra;
 
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';     // none that look alike
 const CODE_LENGTH = 8;
-const CODE_HOURS = 48;                                  // an unused code
+const CODE_HOURS = 24;                                  // an unused code
 const MAX_UNUSED = 5;
 const KEEP = 30 * 24 * 3600 * 1000;                     // old rows are tidied away after this
 const WRONG_LIMIT = 30;                                 // wrong codes, from everyone together, in five minutes

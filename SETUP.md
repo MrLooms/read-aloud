@@ -109,7 +109,7 @@ node dev/check-audio-map.mjs "Akira thought. Not"
 
 ## A substitute teacher
 
-On your main page, **Sub code** -> **Make a sub code**. The code is shown once. On the sign-in page the sub presses **Use a sub code** and types it. It works once, must be used within 48 hours, and lasts until midnight (server time) of the day it is used. You can make up to five, so leave a spare, and **Cancel** any of them; changing your password cancels them all.
+On your main page, **Sub code** -> **Make a sub code**. The code is shown once. On the sign-in page the sub presses **Use a sub code** and types it. It works once, must be used within 24 hours, and lasts until midnight (server time) of the day it is used. You can make up to five, so leave a spare, and **Cancel** any of them; changing your password cancels them all.
 
 The sub can: open your classes, start a reading, play, pause, move and change chapter, play the audiobook or your recording on their computer, open the Reading screen, ask your questions, and see and show the comments and sketches sent during that reading (with names), plus reactions and time away for it. They cannot delete, mark, add or change students, classes or books, see join codes, reports, past records or word lists, use the AI, or download.
 
