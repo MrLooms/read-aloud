@@ -54,6 +54,8 @@ try {
   check('the sub can start a reading', (await asSub(key, 'apiTeacherStartSession', c1.id, one.id, true)).status === 200);
   check('and run it', (await asSub(key, 'apiTeacherSessionControl', c1.id, 'play')).data.result.session.paused === false);
   check('and move on to the next chapter', (await asSub(key, 'apiTeacherSessionControl', c1.id, 'release', two.id, true)).status === 200);
+  check('and turn sketching off', (await asSub(key, 'apiTeacherSwitch', c1.id, 'sketch', false)).data.result.sketch === true);
+  await asSub(key, 'apiTeacherSwitch', c1.id, 'sketch', true);
   check('not in another teacher’s class', (await asSub(key, 'apiTeacherStartSession', theirs.id, one.id)).status === 404);
 
   check('comments from before this reading are not shown', (await asSub(key, 'apiTeacherComments', c1.id)).data.result.length === 0);

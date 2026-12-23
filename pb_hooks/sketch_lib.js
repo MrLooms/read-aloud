@@ -52,6 +52,7 @@ function cleanUp(db, now) {
 
 // me: { id, section }. s: the reading going on.
 function save(db, me, s, id, data) {
+  if (db.findRecordById('classes', me.section).getBool('noSketch')) fail('Your teacher has turned sketching off.', 403);
   const clean = cleanPicture(data);
   let rec, img;
   if (text(id)) {

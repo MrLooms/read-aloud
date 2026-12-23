@@ -95,6 +95,7 @@ const ALLOWED = {
   apiTeacherSession: call => call(),
   apiTeacherStartSession: call => call(),
   apiTeacherSessionControl: call => call(),
+  apiTeacherSwitch: call => call(),
   apiTeacherQuestions: call => call(),
   apiTeacherAsk: call => call(),
   apiTeacherLive: call => call(),

@@ -27,6 +27,7 @@ const API = {
     const me = ra.currentStudent(ctx);
     const s = activeFor(ctx.db, me.section);
     if (!s) fail('There is no reading right now.', 409);
+    if (ctx.db.findRecordById('classes', me.section).getBool('noSketch')) fail('Your teacher has turned sketching off.', 403);
     const old = padOf(ctx.db, me.id);
     if (old) ctx.db.delete(old);
     const rec = new Record(ctx.db.findCollectionByNameOrId('pads'));

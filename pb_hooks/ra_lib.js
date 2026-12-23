@@ -552,7 +552,7 @@ const API = {
 
 // Functions that only read, so they skip the all-at-once database step.
 // Phase 2 (live read) functions live in live_lib.js. They are loaded inside the handler, since hooks cannot see top-level variables.
-const LIVE_NAMES = ['apiTeacherChapterList', 'apiTeacherStartSession', 'apiTeacherSession', 'apiTeacherSessionControl', 'apiStudentSession', 'apiStudentChapter'];
+const LIVE_NAMES = ['apiTeacherChapterList', 'apiTeacherStartSession', 'apiTeacherSession', 'apiTeacherSessionControl', 'apiTeacherSwitch', 'apiStudentSession', 'apiStudentChapter'];
 const AUDIO_NAMES = ['apiTeacherAudioList', 'apiTeacherAudioHeard', 'apiTeacherAudioMaps', 'apiTeacherSaveAudioMaps', 'apiTeacherAudioDelete', 'apiTeacherAudioClear'];
 AUDIO_NAMES.forEach(name => { API[name] = function () { return require(`${__hooks}/audio_lib.js`).API[name].apply(null, arguments); }; });
 const WORD_NAMES = ['apiTeacherVocab', 'apiTeacherVocabDictionary', 'apiTeacherVocabSave', 'apiTeacherVocabDelete', 'apiTeacherAiVocab', 'apiTeacherLookups', 'apiStudentDefine', 'apiStudentGlossary', 'apiStudentGlossarySave', 'apiStudentGlossaryRemove'];

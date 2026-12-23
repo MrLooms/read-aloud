@@ -72,7 +72,7 @@
   // Called by the reader when a student taps a word.
   async function tap(index, token, span) {
     const key = wordKey(token);
-    if (!key) return;
+    if (!key || document.body.classList.contains('nowords')) return;
     closeSheet();
     tappedSpan = span; span.classList.add('tapped');
     current = { word: key };
@@ -245,5 +245,5 @@
   }
   document.addEventListener('toggle', ev => { if (ev.target.id === 'heatcard' && ev.target.open) loadHeat(); }, true);
 
-  window.Words = { tap: tap, acts: acts, forms: forms, mountVocab: mountVocab, heatCard: heatCard, openGlossary: openGlossary, close: () => { closeSheet(); closeGlossary(); }, wordKey: wordKey };
+  window.Words = { tap: tap, acts: acts, forms: forms, mountVocab: mountVocab, heatCard: heatCard, openGlossary: openGlossary, close: () => { closeSheet(); closeGlossary(); }, wordKey: wordKey, closeSheet: closeSheet };
 })();

@@ -168,6 +168,8 @@ body.projector #dproj { display: block; }
 .rectext { overflow: auto; min-height: 30vh; font-size: 1.35rem; line-height: 1.8; border: 1px solid var(--line); border-radius: 8px; padding: 0 16px; }
 /* a substitute does not delete or mark (the server refuses these anyway) */
 body.sub [data-act=ddel], body.sub [data-act=kdel], body.sub [data-act=qmark], body.sub [data-act=qaimark] { display: none !important; }
+body.nowords .taphint, body.nosketch [data-tab=k], body.nosketch #kview { display: none !important; }
+body.nowords .tap { cursor: inherit; text-decoration: none; border-bottom: 0; }
 .camera { z-index: 70; }
 .camera video, .camera canvas { display: block; width: 100%; max-height: 60vh; object-fit: contain; background: #000; border-radius: 8px; }
 .camera canvas { width: auto; max-width: 100%; margin: 0 auto; touch-action: none; cursor: crosshair; }

@@ -228,6 +228,7 @@ const API = {
     const me = ra.currentStudent(ctx);
     const s = activeFor(ctx.db, me.section);
     if (!s) fail('Nothing is being read right now.', 404);
+    if (ctx.db.findRecordById('classes', me.section).getBool('noWords')) fail('Your teacher has turned word meanings off.', 403);
     const key = wordKey(word);
     if (!key) fail('That is not a word.');
     let chapter = '';

@@ -78,6 +78,9 @@
     if (id === 'text' && Reader.current()) { Reader.current().relayout(); Reader.current().jump(); }
   }
 
+  const switchesHtml = (classId, off) => '<div class="card"><h2>Students in this class can</h2>' +
+    [['words', 'Tap words for meanings'], ['sketch', 'Sketch']].map(x => '<label class="check"><input type="checkbox" data-switch="' + x[0] + '"' + (off && off[x[0]] ? '' : ' checked') + '> ' + x[1] + '</label>').join('') + '</div>';
+
   async function openConsole(classId) {
     Reader.unmount();
     const t0 = Date.now();
@@ -109,7 +112,7 @@
       pane('text', '<p class="muted">Click a line to move the class there.</p>' + Reactions.spotsHtml() + '<div id="rbox"></div>') +
       pane('responses', (window.Checks ? Checks.consoleHtml() : '') + Discuss.consoleHtml() + Sketch.consoleHtml()) +
       pane('class', Reactions.consoleHtml() + Away.consoleHtml() + (window.Words && Net.role() !== 'sub' ? Words.heatCard(classId, data.bookId, data.session.chapter) : '')) +
-      pane('settings', '<div class="card"><h2>While reading</h2>' + (window.Checks ? Checks.settingsHtml() : '') + '</div>' + Reader.prefsHtml() +
+      pane('settings', '<div class="card"><h2>While reading</h2>' + (window.Checks ? Checks.settingsHtml() : '') + '</div>' + switchesHtml(classId, data.off) + Reader.prefsHtml() +
         '<p><button class="danger" data-act="liveend" data-id="' + classId + '" data-console="1">End the reading</button></p>') +
       '</div>', false);
     document.querySelector('.page').classList.add('wide');
@@ -196,6 +199,12 @@
 
   document.addEventListener('change', async ev => {
     if (!con) return;
+    const sw = ev.target.dataset && ev.target.dataset.switch;
+    if (sw) {
+      try { await Net.call('apiTeacherSwitch', con.classId, sw, ev.target.checked); }
+      catch (e) { ev.target.checked = !ev.target.checked; alert(e.message); }
+      return;
+    }
     if (ev.target.id === 'caudio') await control('audio', ev.target.checked);
     else if (ev.target.id === 'crate') await control('rate', Number(ev.target.value));
     else if (ev.target.id === 'csound') {
@@ -240,7 +249,7 @@
 
   function readerPage(title, bookTitle, text, isKept, tappable) {
     RA.page(RA.top('') + '<span id="livemark" hidden></span>' +
-      '<h1>' + esc(title) + '</h1><p class="muted">' + esc(bookTitle) + ' &middot; Tap a word to see what it means.</p>' + Away.noticeHtml() +
+      '<h1>' + esc(title) + '</h1><p class="muted">' + esc(bookTitle) + ' <span class="taphint"> &middot; Tap a word to see what it means.</span></p>' + Away.noticeHtml() +
       '<div class="row space livebar"><span id="livestate" class="livestate" aria-live="polite"></span><span id="aud"></span><span id="liveconn"></span><button class="secondary small" data-act="wordsopen">My words</button>' +
         (isKept ? '<button data-act="livenow">Back to the live reading</button>' : '<span id="keptslot"></span>') + '</div>' +
       Reader.prefsHtml() + '<div class="livecols"><div class="livemain"><div id="rbox"></div>' + (isKept ? '' : Reactions.barHtml()) + '</div>' + (window.Checks ? Checks.panelHtml() : '') + '</div>');
@@ -289,7 +298,7 @@
 
   async function loop() {
     const here = $('#livemark');
-    if (!here || !Net.signedIn() || Net.role() !== 'student') { Away.stop(); on = false; stopSound(); Reader.unmount(); return; }
+    if (!here || !Net.signedIn() || Net.role() !== 'student') { Away.stop(); on = false; stopSound(); Reader.unmount(); paintSwitches(); return; }
     let delay = 2000;
     try {
       const t0 = Date.now();
@@ -297,6 +306,7 @@
       const t1 = Date.now();
       failures = 0;
       const conn = $('#liveconn'); if (conn) conn.textContent = '';
+      paintSwitches(r.off);
       if (!r.active) {
         if (window.Checks) Checks.forgetQuestions();
         Discuss.forget();
@@ -323,6 +333,16 @@
       delay = Math.min(8000, 2000 + failures * 1000);
     }
     setTimeout(loop, delay);
+  }
+
+  // what the teacher has turned off disappears from the student's page
+  function paintSwitches(off) {
+    const c = document.body.classList;
+    c.toggle('nowords', !!(off && off.words));
+    c.toggle('nosketch', !!(off && off.sketch));
+    if (off && off.words && window.Words) Words.closeSheet();
+    const open = document.querySelector('.sidetab.on[data-tab=k]');
+    if (off && off.sketch && open) document.querySelector('.sidetab[data-tab=q]').click();
   }
 
   function watch() {

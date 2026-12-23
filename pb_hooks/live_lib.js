@@ -48,6 +48,10 @@ function state(s, now) {
 
 function activeFor(db, classId) { return find(db, 'sessions', 'class = {:c} && active = true', { c: classId }); }
 
+// what the teacher has turned off for a class
+const switchesOf = cls => ({ sketch: cls.getBool('noSketch'), words: cls.getBool('noWords') });
+const SWITCHES = { sketch: 'noSketch', words: 'noWords' };
+
 function ownChapter(ctx, id) {
   const teacher = ra.requireTeacher(ctx);
   const c = find(ctx.db, 'chapters', 'id = {:id} && book.teacher = {:t}', { id: text(id), t: teacher.id });
@@ -133,8 +137,18 @@ const API = {
       active: true, key: key, bookId: book.id, className: cls.getString('name'), bookTitle: book.getString('title'), chapterTitle: chapter.getString('title'),
       text: chapterText(ctx.db, chapter.id), session: state(s, nowMs()), chapters: chapters, visible: visibleIds(s),
       students: list(ctx.db, 'students', 'class = {:c}', { c: cls.id }).length,
-      audioInfo: audioLib().playerInfo(ctx.db, chapter.id),
+      audioInfo: audioLib().playerInfo(ctx.db, chapter.id), off: switchesOf(cls),
     };
+  },
+
+  // Turns sketching or word meanings off (or back on) for a class. It stays that way until changed.
+  apiTeacherSwitch: (ctx, classId, what, on) => {
+    const cls = ra.ownClass(ctx, classId);
+    const key = text(what);
+    if (!Object.prototype.hasOwnProperty.call(SWITCHES, key)) fail('Unknown setting.');
+    cls.set(SWITCHES[key], on !== true);
+    ctx.db.save(cls);
+    return switchesOf(cls);
   },
 
   // action: play | pause | seek | wpm | release | end.  value: a word number, a speed, or a chapter id. keep: leave the old chapter open to students.
@@ -224,6 +238,7 @@ const API = {
     }).filter(Boolean) };
     const open = require(`${__hooks}/check_lib.js`).openFor(ctx.db, s, me);
     out.questions = open;
+    out.off = switchesOf(ctx.db.findRecordById('classes', me.section));
     out.discuss = require(`${__hooks}/discuss_lib.js`).forStudent(ctx.db, s, me);
     out.react = require(`${__hooks}/react_lib.js`).forStudent(ctx.db, s, me);
     out.sketch = require(`${__hooks}/sketch_lib.js`).forStudent(ctx.db, s, me);
